@@ -101,7 +101,9 @@ git tag v0.1 && git push origin v0.1
 | File | What is inside |
 |---|---|
 | `src/Core.cs` | Win32 calls, a small JSON reader, configuration, finding the items, starting programs |
-| `src/Ui.cs` | `Theme` (colours, fonts), `DesktopForm`, `TaskbarForm`, `StartForm`, `RunForm`, `Main` |
+| `src/Ui.cs` | `Theme` (colours, radii, fonts), the painted controls, `DesktopForm`, `TaskbarForm`, `StartForm`, `RunForm`, `Main` |
+| `docs/DESIGN.md` | The look: the decisions and where each lives in `Theme` |
+| `docs/REVIEW.md` | The first code review, with what is still to do |
 | `icons/svg`, `icons/png` | The icon set (original, same licence) and `icons/render.sh` to redo the PNGs |
 | `build.cmd` | The whole build |
 
@@ -115,6 +117,9 @@ Things worth knowing before changing it:
 - **Work area and minimised windows**: with no Explorer, nobody tells Windows that the bar takes
   space (`SPI_SETWORKAREA`) or that minimised windows should disappear instead of becoming stubs at
   the bottom of the screen (`ARW_HIDE`). The shell sets both and restores the work area on exit.
+- **No composition in WinPE**: no blur, no per-pixel transparency. Everything is painted with GDI+,
+  rounded shapes clear their corners with the colour behind, the wallpaper is cached in one bitmap
+  (scaled to fill, cut where it overflows, never stretched).
 - **Fonts**: WinPE ships Segoe UI *without its regular face*; asking for it gives italic text.
   The shell uses Tahoma when `segoeui.ttf` is missing.
 - **64-bit only**: WinPE amd64 has no 32-bit subsystem. The same goes for the tools you add.

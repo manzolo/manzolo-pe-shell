@@ -12,43 +12,391 @@ using System.Windows.Forms;
 
 namespace ManzoloShell
 {
-    /// <summary>Colours, fonts and sizes in one place: the look can change without touching the logic.</summary>
+    /// <summary>All visual tokens and drawing primitives. Surfaces are opaque: no DWM required.</summary>
     internal static class Theme
     {
-        public const int BarHeight = 42;
-        public static readonly Color Bar = Color.FromArgb(22, 26, 34);
-        public static readonly Color BarHot = Color.FromArgb(52, 60, 76);
-        public static readonly Color BarActive = Color.FromArgb(44, 98, 168);
-        public static readonly Color Accent = Color.FromArgb(44, 98, 168);
-        public static readonly Color MenuBack = Color.FromArgb(30, 34, 44);
-        public static readonly Color MenuSide = Color.FromArgb(24, 28, 36);
-        public static readonly Color Text = Color.White;
-        public static readonly Color Dim = Color.FromArgb(175, 185, 200);
-        // WinPE ships Segoe UI without its regular face (segoeui.ttf): asking for it gives the italic one.
-        // Tahoma is there in both weights.
+        public static readonly Color Ink = Color.FromArgb(24, 44, 64);
+        public static readonly Color Mint = Color.FromArgb(131, 228, 196);
+        public static readonly Color Amber = Color.FromArgb(255, 213, 138);
+        public static readonly Color Coral = Color.FromArgb(255, 181, 167);
+        public static readonly Color Pale = Color.FromArgb(244, 248, 252);
+        public static readonly Color Transparent = Color.Transparent;
+        public static readonly Color ClearInk = Color.FromArgb(0, Ink);
+        public static readonly Color Text = Pale;
+        public static readonly Color Dim = Color.FromArgb(170, 190, 204);
+        public static readonly Color Bar = Color.FromArgb(22, 38, 53);
+        public static readonly Color BarTop = Color.FromArgb(36, 57, 74);
+        public static readonly Color Surface = Color.FromArgb(34, 54, 72);
+        public static readonly Color Hot = Color.FromArgb(47, 70, 87);
+        public static readonly Color Pressed = Color.FromArgb(53, 87, 94);
+        public static readonly Color Selected = Color.FromArgb(42, 77, 83);
+        public static readonly Color MenuBack = Ink;
+        public static readonly Color MenuSide = Color.FromArgb(21, 39, 56);
+        public static readonly Color Line = Color.FromArgb(62, 83, 100);
+        public static readonly Color ScrollThumb = Color.FromArgb(92, 116, 132);
+        public static readonly Color Input = Color.FromArgb(17, 33, 48);
+        public static readonly Color DesktopTint = Color.FromArgb(85, Ink);
+        public static readonly Color DesktopHot = Color.FromArgb(24, Pale);
+        public static readonly Color DesktopSelected = Color.FromArgb(46, Pale);
+        public static readonly Color DesktopBorder = Color.FromArgb(105, Mint);
+        public static readonly Color LabelShadow = Color.FromArgb(100, 8, 20, 32);
+        public static readonly Color LabelSoftShadow = Color.FromArgb(32, 8, 20, 32);
+        public static readonly Color DesktopTitle = Color.FromArgb(85, Pale);
+        public static readonly Color Pattern = Color.FromArgb(9, Pale);
+        public static readonly Color GlowMint = Color.FromArgb(56, Mint);
+        public static readonly Color GlowPale = Color.FromArgb(24, Pale);
+        public static readonly Color GlowAmber = Color.FromArgb(18, Amber);
+        public static readonly Color Vignette = Color.FromArgb(78, Ink);
+
+        public const int Radius = 10, WindowRadius = 18, IndicatorRadius = 1, BarHeight = 56, Gap = 8;
+        public const int MenuWidth = 608, MenuHeight = 558, MenuHeader = 76, MenuFooter = 76;
+        public const int CategoryWidth = 214, RowHeight = 48, IconSize = 24;
+        public const int ScrollWidth = 6, ScrollMinThumb = 28;
+        public const int StartWidth = 104, StatusWidth = 300, ClockWidth = 104, TaskMaxWidth = 208;
+        public const int DesktopCellWidth = 104, DesktopCellHeight = 96, DesktopIconSize = 32;
+        public const int DesktopMargin = 20, PatternStep = 48;
+        public const int RunWidth = 464, RunHeight = 230;
+        // WinPE's Segoe UI may have only italic/bold faces; Tahoma has both regular and bold.
         public static readonly string Face = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf")) ? "Segoe UI" : "Tahoma";
         public static readonly Font Ui = new Font(Face, 9.5f);
-        public static readonly Font UiBold = new Font(Face, 10.5f, FontStyle.Bold);
+        public static readonly Font UiBold = new Font(Face, 10f, FontStyle.Bold);
+        public static readonly Font Small = new Font(Face, 8.25f);
+        public static readonly Font Heading = new Font(Face, 15f, FontStyle.Bold);
         public static readonly Font Big = new Font(Face, 26f, FontStyle.Bold);
+        public const TextFormatFlags TextFlags = TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
 
-        public static Button FlatButton(string text, Color back)
+        public static GraphicsPath Round(Rectangle r, int radius)
         {
-            Button b = new Button();
-            b.Text = text; b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0;
-            b.FlatAppearance.MouseOverBackColor = BarHot; b.FlatAppearance.MouseDownBackColor = BarActive;
-            b.BackColor = back; b.ForeColor = Text; b.Font = Ui; b.UseVisualStyleBackColor = false; b.TabStop = false;
-            return b;
+            GraphicsPath p = new GraphicsPath();
+            int d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+            if (d <= 0) return p;
+            p.AddArc(r.Left, r.Top, d, d, 180, 90);
+            p.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            p.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+            p.CloseFigure(); return p;
+        }
+        public static void FillRound(Graphics g, Rectangle r, int radius, Color color)
+        {
+            if (r.Width <= 0 || r.Height <= 0) return;
+            using (GraphicsPath p = Round(r, radius)) using (SolidBrush b = new SolidBrush(color)) g.FillPath(b, p);
+        }
+        public static void StrokeRound(Graphics g, Rectangle r, int radius, Color color)
+        {
+            if (r.Width <= 0 || r.Height <= 0) return;
+            using (GraphicsPath p = Round(r, radius)) using (Pen pen = new Pen(color)) g.DrawPath(pen, p);
+        }
+        public static void RoundWindow(Form f)
+        {
+            Region old = f.Region;
+            using (GraphicsPath p = Round(f.ClientRectangle, WindowRadius)) f.Region = new Region(p);
+            if (old != null) old.Dispose();
+        }
+        public static void WindowFrame(Graphics g, Rectangle r)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            r.Width--; r.Height--;
+            StrokeRound(g, r, WindowRadius, Line);
+        }
+        public static void TextLine(Graphics g, string text, Font font, Rectangle r, Color color)
+        {
+            if (r.Width > 0 && r.Height > 0) TextRenderer.DrawText(g, text, font, r, color, TextFlags);
+        }
+        public static void Glow(Graphics g, Rectangle r, Color color)
+        {
+            using (GraphicsPath p = new GraphicsPath())
+            {
+                p.AddEllipse(r);
+                using (PathGradientBrush b = new PathGradientBrush(p))
+                {
+                    b.CenterColor = color; b.SurroundColors = new Color[] { Color.FromArgb(0, color) };
+                    g.FillPath(b, p);
+                }
+            }
+        }
+        // Views own these copies. Item.Img allocates executable bitmaps; never call it from paint.
+        // Named PNGs and Item.Icon are borrowed from Shell and must not be disposed by a view.
+        public static Image CopyItemIcon(Item item, int size)
+        {
+            string name = item.IconName;
+            if (name == null && item.Resolved != null && !item.Resolved.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = "script";
+            Image named = Shell.NamedIcon(name, size);
+            if (named != null) return new Bitmap(named, size, size);
+            try
+            {
+                if (item.Icon != null) using (Bitmap full = item.Icon.ToBitmap()) return new Bitmap(full, size, size);
+            }
+            catch { }
+            named = Shell.NamedIcon("program", size);
+            if (named != null) return new Bitmap(named, size, size);
+            using (Bitmap full = SystemIcons.Application.ToBitmap()) return new Bitmap(full, size, size);
         }
     }
 
-    /// <summary>The background: always the bottom window, with the icons of the items marked "desktop".</summary>
+    /// <summary>Native button semantics (including AcceptButton), with a wholly painted surface.</summary>
+    internal sealed class ShellButton : Button
+    {
+        private bool hot, pressed, active;
+        public Color AccentColor = Theme.Mint;
+        public bool Underline, AlignLeft;
+        public bool Active
+        {
+            get { return active; }
+            set { if (active != value) { active = value; Invalidate(); } }
+        }
+        public ShellButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            FlatStyle = FlatStyle.Flat; FlatAppearance.BorderSize = 0;
+            BackColor = Theme.Transparent; ForeColor = Theme.Text; Font = Theme.Ui;
+            UseVisualStyleBackColor = false; AutoEllipsis = true;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            // Outside the rounded shape: what is behind. Without this WinPE (no composition) leaves black corners.
+            Color behind = Theme.Bar;
+            for (Control c = Parent; c != null; c = c.Parent) if (c.BackColor.A == 255) { behind = c.BackColor; break; }
+            g.Clear(behind);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = new Rectangle(1, 1, Width - 3, Height - 3);
+            Theme.FillRound(g, r, Theme.Radius, pressed ? Theme.Pressed : hot ? Theme.Hot : active ? Theme.Selected : Theme.Surface);
+            if (active || hot) Theme.StrokeRound(g, r, Theme.Radius, active ? AccentColor : Theme.Line);
+            int iw = Image == null ? 0 : Image.Width;
+            int tw = TextRenderer.MeasureText(Text, Font).Width;
+            int x = AlignLeft ? 12 : Math.Max(10, (Width - tw - (iw == 0 ? 0 : iw + Theme.Gap)) / 2);
+            if (Text.Length == 0 && iw > 0) x = (Width - iw) / 2;
+            if (Image != null)
+            {
+                g.DrawImage(Image, new Rectangle(x, (Height - Image.Height) / 2, iw, Image.Height));
+                x += iw + Theme.Gap;
+            }
+            Theme.TextLine(g, Text, Font, new Rectangle(x, 0, Width - x - 10, Height - 2), Enabled ? ForeColor : Theme.Dim);
+            if (active && Underline) Theme.FillRound(g, new Rectangle(12, Height - 5, Math.Max(0, Width - 24), 3), Theme.IndicatorRadius, AccentColor);
+            if (Focused && ShowFocusCues) Theme.StrokeRound(g, new Rectangle(4, 4, Width - 9, Height - 9), Theme.Radius - 3, AccentColor);
+        }
+        protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hot = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) pressed = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { pressed = false; Invalidate(); base.OnMouseCaptureChanged(e); }
+        protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) { pressed = true; Invalidate(); } base.OnKeyDown(e); }
+        protected override void OnKeyUp(KeyEventArgs e) { pressed = false; Invalidate(); base.OnKeyUp(e); }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { pressed = false; Invalidate(); base.OnLostFocus(e); }
+    }
+
+    internal sealed class BufferedFlowPanel : FlowLayoutPanel
+    {
+        public BufferedFlowPanel()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Theme.Transparent;
+        }
+    }
+
+    /// <summary>Fixed-height painted rows, with wheel, scrollbar and keyboard navigation.</summary>
+    internal sealed class MenuList : Control
+    {
+        internal sealed class Entry
+        {
+            public string Text;
+            public Image Image;
+            public Item Item;
+            public bool OwnImage;
+        }
+        public readonly List<Entry> Entries = new List<Entry>();
+        private readonly ToolTip tip = new ToolTip();
+        private int selected = -1, hot = -1, first, dragOffset, mouseRow = -1;
+        private bool scrolling;
+        public bool SelectOnHover;
+        public string EmptyText = "";
+        public event EventHandler SelectionChanged;
+        public event EventHandler ItemActivated;
+        public int SelectedIndex
+        {
+            get { return selected; }
+            set
+            {
+                int next = value >= 0 && value < Entries.Count ? value : -1;
+                if (selected == next) return;
+                selected = next; EnsureVisible(); Invalidate();
+                if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+            }
+        }
+        public Entry SelectedEntry { get { return selected >= 0 && selected < Entries.Count ? Entries[selected] : null; } }
+        public MenuList()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Font = Theme.Ui; ForeColor = Theme.Text; BackColor = Theme.MenuBack; TabStop = true;
+        }
+        private int PageRows { get { return Math.Max(1, Height / Theme.RowHeight); } }
+        private bool HasScroll { get { return Entries.Count > PageRows; } }
+        private int RowWidth { get { return Width - (HasScroll ? Theme.ScrollWidth + Theme.Gap : 0); } }
+        private Rectangle ScrollTrack { get { return new Rectangle(Width - Theme.ScrollWidth - 3, 3, Theme.ScrollWidth, Math.Max(1, Height - 6)); } }
+        private Rectangle ScrollThumb
+        {
+            get
+            {
+                Rectangle track = ScrollTrack;
+                int height = Math.Min(track.Height, Math.Max(Theme.ScrollMinThumb, track.Height * PageRows / Math.Max(1, Entries.Count)));
+                int y = track.Top + (track.Height - height) * first / Math.Max(1, Entries.Count - PageRows);
+                return new Rectangle(track.Left, y, track.Width, height);
+            }
+        }
+        private void SetFirst(int value)
+        {
+            int next = Math.Max(0, Math.Min(Math.Max(0, Entries.Count - PageRows), value));
+            if (first == next) return;
+            first = next; hot = -1; tip.SetToolTip(this, ""); Invalidate();
+        }
+        public void ClearEntries()
+        {
+            foreach (Entry entry in Entries) if (entry.OwnImage && entry.Image != null) entry.Image.Dispose();
+            Entries.Clear(); selected = -1; hot = -1; first = 0; mouseRow = -1;
+            scrolling = false; Capture = false;
+            tip.SetToolTip(this, ""); Invalidate();
+        }
+        public void UpdateEntries()
+        {
+            SetFirst(0); Invalidate();
+        }
+        private void EnsureVisible()
+        {
+            if (selected < 0) return;
+            if (selected < first) SetFirst(selected);
+            else if (selected >= first + PageRows) SetFirst(selected - PageRows + 1);
+        }
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (Entries != null) SetFirst(first);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            int width = RowWidth;
+            if (Entries.Count == 0) Theme.TextLine(g, EmptyText, Theme.Ui, new Rectangle(12, 12, width - 24, Theme.RowHeight), Theme.Dim);
+            for (int i = first; i < Entries.Count; i++)
+            {
+                int y = (i - first) * Theme.RowHeight;
+                if (y >= Height) break;
+                Rectangle r = new Rectangle(3, y + 3, width - 6, Theme.RowHeight - 6);
+                bool sel = i == selected;
+                if (sel || i == hot) Theme.FillRound(g, r, Theme.Radius, sel ? Theme.Selected : Theme.Hot);
+                if (sel) Theme.FillRound(g, new Rectangle(5, y + 15, 3, Theme.RowHeight - 30), Theme.IndicatorRadius, Theme.Mint);
+                Entry entry = Entries[i];
+                if (entry.Image != null) g.DrawImage(entry.Image, new Rectangle(15, y + (Theme.RowHeight - Theme.IconSize) / 2, Theme.IconSize, Theme.IconSize));
+                Theme.TextLine(g, entry.Text, Theme.Ui,   // not bold when selected: the longest category must still fit
+                   
+                    new Rectangle(49, y, width - 61, Theme.RowHeight), Theme.Text);
+                if (sel && Focused && ShowFocusCues) Theme.StrokeRound(g, r, Theme.Radius, Theme.Mint);
+            }
+            if (HasScroll)
+            {
+                Theme.FillRound(g, ScrollTrack, Theme.Radius, Theme.Surface);
+                Theme.FillRound(g, ScrollThumb, Theme.Radius, scrolling ? Theme.Mint : Theme.ScrollThumb);
+            }
+        }
+        private int Hit(Point p)
+        {
+            int width = RowWidth;
+            if (p.X < 0 || p.X >= width || p.Y < 0 || p.Y >= Height) return -1;
+            int index = first + p.Y / Theme.RowHeight;
+            return index < Entries.Count ? index : -1;
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (scrolling)
+            {
+                Rectangle track = ScrollTrack, thumb = ScrollThumb;
+                int travel = track.Height - thumb.Height;
+                if (travel > 0) SetFirst((int)Math.Round((e.Y - track.Top - dragOffset) * (double)(Entries.Count - PageRows) / travel));
+                base.OnMouseMove(e); return;
+            }
+            int index = Hit(e.Location);
+            if (hot != index)
+            {
+                hot = index; Invalidate();
+                tip.SetToolTip(this, index < 0 ? "" : Entries[index].Item == null ? Entries[index].Text : Entries[index].Item.Resolved);
+                if (SelectOnHover && index >= 0) SelectedIndex = index;
+            }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { hot = -1; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            mouseRow = -1;
+            if (e.Button == MouseButtons.Left && HasScroll && e.X >= RowWidth)
+            {
+                Rectangle thumb = ScrollThumb;
+                if (e.Y >= thumb.Top && e.Y < thumb.Bottom)
+                {
+                    dragOffset = e.Y - thumb.Top; scrolling = true; Capture = true; Invalidate();
+                }
+                else SetFirst(first + (e.Y < thumb.Top ? -PageRows : PageRows));
+                base.OnMouseDown(e); return;
+            }
+            if (e.Button == MouseButtons.Left) { mouseRow = Hit(e.Location); SelectedIndex = mouseRow; Focus(); }
+            base.OnMouseDown(e);
+        }
+        protected override void OnMouseUp(MouseEventArgs e) { scrolling = false; Capture = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { scrolling = false; Invalidate(); base.OnMouseCaptureChanged(e); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && mouseRow == selected && selected >= 0 && ItemActivated != null) ItemActivated(this, EventArgs.Empty);
+            base.OnMouseClick(e);
+        }
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int steps = e.Delta / SystemInformation.MouseWheelScrollDelta;
+            int lines = SystemInformation.MouseWheelScrollLines;
+            if (lines < 0) lines = PageRows;
+            SetFirst(first - steps * lines);
+            base.OnMouseWheel(e);
+        }
+        protected override bool IsInputKey(Keys keyData)
+        {
+            Keys key = keyData & Keys.KeyCode;
+            if (key == Keys.Up || key == Keys.Down || key == Keys.Left || key == Keys.Right || key == Keys.Home || key == Keys.End || key == Keys.PageUp || key == Keys.PageDown || key == Keys.Enter || key == Keys.Space) return true;
+            return base.IsInputKey(keyData);
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            int next = selected;
+            switch (e.KeyCode)
+            {
+                case Keys.Up: next--; break;
+                case Keys.Down: next++; break;
+                case Keys.Home: next = 0; break;
+                case Keys.End: next = Entries.Count - 1; break;
+                case Keys.PageUp: next -= PageRows; break;
+                case Keys.PageDown: next += PageRows; break;
+                case Keys.Enter:
+                case Keys.Space:
+                    if (SelectedEntry != null && ItemActivated != null) ItemActivated(this, EventArgs.Empty);
+                    e.Handled = true; e.SuppressKeyPress = true; break;
+            }
+            if (next != selected) { SelectedIndex = Math.Max(0, Math.Min(Entries.Count - 1, next)); e.Handled = true; }
+            base.OnKeyDown(e);
+        }
+        protected override void OnGotFocus(EventArgs e) { if (selected < 0 && Entries.Count > 0) SelectedIndex = 0; Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { ClearEntries(); tip.Dispose(); }
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>Always the bottom window. Background and item icons are cached outside paint.</summary>
     internal sealed class DesktopForm : Form
     {
-        private sealed class Cell { public Rectangle R; public Item It; }
+        private sealed class Cell { public Rectangle R; public Item It; public Image Image; }
         private readonly List<Cell> cells = new List<Cell>();
-        private Cell selected;
+        private Cell selected, hot;
         private Image wallpaper;
-
+        private Bitmap background;
         public DesktopForm()
         {
             Text = Shell.Title + " desktop"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
@@ -71,70 +419,144 @@ namespace ManzoloShell
             }
             base.WndProc(ref m);
         }
-
+        private void ClearCells()
+        {
+            foreach (Cell c in cells) if (c.Image != null) c.Image.Dispose();
+            cells.Clear(); selected = null; hot = null;
+        }
         public void SetItems(List<Item> items)
         {
-            cells.Clear(); selected = null;
-            int x = 18, y = 18, h = ClientSize.Height - Theme.BarHeight - 100;
+            ClearCells();
             foreach (Item it in items)
             {
                 if (!it.Desktop) continue;
-                Cell c = new Cell(); c.It = it; c.R = new Rectangle(x, y, 96, 88);
-                cells.Add(c);
-                y += 96;
-                if (y > h) { y = 18; x += 104; }
+                Cell c = new Cell(); c.It = it; c.Image = Theme.CopyItemIcon(it, Theme.DesktopIconSize); cells.Add(c);
             }
-            Invalidate();
+            LayoutCells(); Invalidate();
         }
-
+        private void LayoutCells()
+        {
+            int x = Theme.DesktopMargin, y = Theme.DesktopMargin;
+            foreach (Cell c in cells)
+            {
+                c.R = new Rectangle(x, y, Theme.DesktopCellWidth, Theme.DesktopCellHeight);
+                y += Theme.DesktopCellHeight + Theme.Gap;
+                if (y + Theme.DesktopCellHeight > Height - Theme.BarHeight - Theme.DesktopMargin) { y = Theme.DesktopMargin; x += Theme.DesktopCellWidth + Theme.Gap; }
+            }
+        }
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            if (background != null) { background.Dispose(); background = null; }
+            if (cells != null) LayoutCells();
+            Invalidate(); base.OnSizeChanged(e);
+        }
+        private void CacheBackground()
+        {
+            if (background != null || Width <= 0 || Height <= 0) return;
+            background = new Bitmap(Width, Height);
+            using (Graphics g = Graphics.FromImage(background))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                if (wallpaper != null)
+                {
+                    // Fill the screen keeping the picture's proportions: cut what overflows, never stretch.
+                    float k = Math.Max((float)Width / wallpaper.Width, (float)Height / wallpaper.Height);
+                    float w = Width / k, h = Height / k;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(wallpaper, new Rectangle(0, 0, Width, Height), new RectangleF((wallpaper.Width - w) / 2f, (wallpaper.Height - h) / 2f, w, h), GraphicsUnit.Pixel);
+                }
+                else
+                {
+                    using (LinearGradientBrush b = new LinearGradientBrush(ClientRectangle, Shell.Wall1, Shell.Wall2, 55f)) g.FillRectangle(b, ClientRectangle);
+                    using (SolidBrush b = new SolidBrush(Theme.DesktopTint)) g.FillRectangle(b, ClientRectangle);
+                    Theme.Glow(g, new Rectangle(Width / 8, -Height / 3, Width, Height * 3 / 2), Theme.GlowMint);
+                    Theme.Glow(g, new Rectangle(Width / 2, Height / 3, Width, Height), Theme.GlowAmber);
+                    Theme.Glow(g, new Rectangle(Width / 4, Height / 5, Width * 3 / 4, Height), Theme.GlowPale);
+                    using (Pen pen = new Pen(Theme.Pattern))
+                        for (int x = -Height; x < Width; x += Theme.PatternStep) g.DrawLine(pen, x, Height, x + Height, 0);
+                    using (GraphicsPath p = new GraphicsPath())
+                    {
+                        p.AddEllipse(-Width / 2, -Height / 2, Width * 2, Height * 2);
+                        using (PathGradientBrush b = new PathGradientBrush(p))
+                        {
+                            b.CenterColor = Theme.ClearInk; b.SurroundColors = new Color[] { Theme.Vignette };
+                            g.FillRectangle(b, ClientRectangle);
+                        }
+                    }
+                }
+                using (SolidBrush b = new SolidBrush(Theme.DesktopTitle))
+                using (StringFormat sf = new StringFormat())
+                {
+                    sf.Alignment = StringAlignment.Far; sf.LineAlignment = StringAlignment.Far; sf.Trimming = StringTrimming.EllipsisCharacter;
+                    g.DrawString(Shell.Title, Theme.Big, b, new RectangleF(28, Height - Theme.BarHeight - 100, Math.Max(1, Width - 56), 72), sf);
+                }
+            }
+        }
+        protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
-            if (wallpaper != null) g.DrawImage(wallpaper, ClientRectangle);
-            else using (LinearGradientBrush b = new LinearGradientBrush(ClientRectangle, Shell.Wall1, Shell.Wall2, 55f)) g.FillRectangle(b, ClientRectangle);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            SizeF ts = g.MeasureString(Shell.Title, Theme.Big);
-            using (SolidBrush b = new SolidBrush(Color.FromArgb(70, 255, 255, 255)))
-                g.DrawString(Shell.Title, Theme.Big, b, ClientSize.Width - ts.Width - 28, ClientSize.Height - Theme.BarHeight - ts.Height - 18);
+            CacheBackground(); Graphics g = e.Graphics;
+            if (background != null) g.DrawImageUnscaled(background, 0, 0);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using (StringFormat sf = new StringFormat())
+            using (SolidBrush shadow = new SolidBrush(Theme.LabelShadow))
+            using (SolidBrush soft = new SolidBrush(Theme.LabelSoftShadow))
+            using (SolidBrush text = new SolidBrush(Theme.Text))
             {
                 sf.Alignment = StringAlignment.Center; sf.Trimming = StringTrimming.EllipsisCharacter;
                 foreach (Cell c in cells)
                 {
-                    if (c == selected) using (SolidBrush b = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) g.FillRectangle(b, c.R);
-                    Image im = c.It.Img(32);
-                    if (im != null) g.DrawImage(im, new Rectangle(c.R.X + 32, c.R.Y + 8, 32, 32));
-                    RectangleF tr = new RectangleF(c.R.X + 2, c.R.Y + 46, c.R.Width - 4, 38);
-                    g.DrawString(c.It.Name, Theme.Ui, Brushes.Black, new RectangleF(tr.X + 1, tr.Y + 1, tr.Width, tr.Height), sf);
-                    g.DrawString(c.It.Name, Theme.Ui, Brushes.White, tr, sf);
+                    if (c == selected || c == hot)
+                    {
+                        Theme.FillRound(g, c.R, Theme.Radius, c == selected ? Theme.DesktopSelected : Theme.DesktopHot);
+                        if (c == selected) Theme.StrokeRound(g, c.R, Theme.Radius, Theme.DesktopBorder);
+                    }
+                    if (c.Image != null) g.DrawImageUnscaled(c.Image, c.R.X + (c.R.Width - Theme.DesktopIconSize) / 2, c.R.Y + 10);
+                    RectangleF tr = new RectangleF(c.R.X + 3, c.R.Y + 50, c.R.Width - 6, c.R.Height - 52);
+                    RectangleF sr = tr; sr.Offset(0, 2); g.DrawString(c.It.Name, Theme.Ui, soft, sr, sf);
+                    sr.Offset(-1, -1); g.DrawString(c.It.Name, Theme.Ui, soft, sr, sf);
+                    sr.Offset(2, 0); g.DrawString(c.It.Name, Theme.Ui, soft, sr, sf);
+                    sr = tr; sr.Offset(0, 1); g.DrawString(c.It.Name, Theme.Ui, shadow, sr, sf);
+                    g.DrawString(c.It.Name, Theme.Ui, text, tr, sf);
                 }
             }
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (e.CloseReason == CloseReason.UserClosing) e.Cancel = true;   // Alt+F4 on the desktop must not end the shell
+            if (e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
             base.OnFormClosing(e);
         }
         private Cell Hit(Point p) { foreach (Cell c in cells) if (c.R.Contains(p)) return c; return null; }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            Cell next = Hit(e.Location);
+            if (hot != next) { Cell old = hot; hot = next; if (old != null) Invalidate(old.R); if (hot != null) Invalidate(hot.R); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { if (hot != null) { Invalidate(hot.R); hot = null; } base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { selected = Hit(e.Location); Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
-            Cell c = Hit(e.Location);
-            if (c != null) Shell.Launch(c.It);
-            base.OnMouseDoubleClick(e);
+            Cell c = Hit(e.Location); if (c != null) Shell.Launch(c.It); base.OnMouseDoubleClick(e);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { ClearCells(); if (background != null) background.Dispose(); if (wallpaper != null) wallpaper.Dispose(); }
+            base.Dispose(disposing);
         }
     }
 
-    /// <summary>The bar at the bottom: Start, one button per open window, network address and clock.
-    /// It never takes the focus, so a click on a window's button can tell which window was in front.</summary>
+    /// <summary>The nonactivating bar retains window ordering and the lastFront minimise rule.</summary>
     internal sealed class TaskbarForm : Form
     {
-        private readonly Button start;
-        private readonly FlowLayoutPanel windows = new FlowLayoutPanel();
-        private readonly Label clock = new Label(), net = new Label();
+        private readonly ShellButton start;
+        private readonly BufferedFlowPanel windows = new BufferedFlowPanel();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         private readonly Dictionary<IntPtr, Image> icons = new Dictionary<IntPtr, Image>();
-        private string signature = "";
+        private readonly ToolTip tip = new ToolTip();
+        private string signature = "", networkText = "", timeText = "", dateText = "";
+        private Rectangle statusBounds;
         private IntPtr lastFront = IntPtr.Zero;
         private int tick;
         public StartForm StartMenu;
@@ -143,29 +565,22 @@ namespace ManzoloShell
 
         public TaskbarForm()
         {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = Shell.Title + " taskbar"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual; BackColor = Theme.Bar;
             Rectangle s = Screen.PrimaryScreen.Bounds;
             Bounds = new Rectangle(s.Left, s.Bottom - Theme.BarHeight, s.Width, Theme.BarHeight);
-
-            start = Theme.FlatButton("  " + "Start", Theme.Accent);
-            start.Font = Theme.UiBold; start.Size = new Size(96, Theme.BarHeight); start.Location = new Point(0, 0);
-            start.Image = Shell.NamedIcon("start", 24); start.ImageAlign = ContentAlignment.MiddleLeft;
-            start.TextImageRelation = TextImageRelation.ImageBeforeText;
-            if (start.Image != null) start.Text = "Start";
+            start = new ShellButton(); start.Text = "Start"; start.AccessibleName = "Start";
+            start.Font = Theme.UiBold; start.TabStop = false; start.Image = Shell.NamedIcon("start", Theme.IconSize);
+            start.Bounds = new Rectangle(Theme.Gap, Theme.Gap, Theme.StartWidth, Theme.BarHeight - Theme.Gap * 2);
             start.Click += delegate { ToggleStart(); };
             Controls.Add(start);
-
-            clock.ForeColor = Theme.Text; clock.Font = Theme.Ui; clock.TextAlign = ContentAlignment.MiddleCenter;
-            clock.Size = new Size(92, Theme.BarHeight); clock.Location = new Point(Width - 96, 0);
-            net.ForeColor = Theme.Dim; net.Font = Theme.Ui; net.TextAlign = ContentAlignment.MiddleRight;
-            net.Size = new Size(230, Theme.BarHeight); net.Location = new Point(Width - 96 - 234, 0);
-            Controls.Add(clock); Controls.Add(net);
-
-            windows.Location = new Point(104, 4); windows.Size = new Size(Width - 104 - 96 - 240, Theme.BarHeight - 8);
-            windows.WrapContents = false; windows.BackColor = Theme.Bar;
+            int statusWidth = Math.Min(Theme.StatusWidth, Math.Max(Theme.ClockWidth + 100, Width / 3));
+            statusBounds = new Rectangle(Width - statusWidth, 0, statusWidth, Height);
+            windows.Location = new Point(start.Right + Theme.Gap, Theme.Gap);
+            windows.Size = new Size(Math.Max(1, statusBounds.Left - windows.Left - Theme.Gap), Theme.BarHeight - Theme.Gap * 2);
+            windows.WrapContents = false;
             Controls.Add(windows);
-
             timer.Interval = 700; timer.Tick += delegate { Refresh_(); }; timer.Start();
             Refresh_();
         }
@@ -174,19 +589,44 @@ namespace ManzoloShell
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE; return cp; }
         }
         protected override bool ShowWithoutActivation { get { return true; } }
-
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            using (LinearGradientBrush b = new LinearGradientBrush(ClientRectangle, Theme.BarTop, Theme.Bar, 90f)) e.Graphics.FillRectangle(b, ClientRectangle);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            using (Pen p = new Pen(Theme.Line))
+            {
+                g.DrawLine(p, 0, 0, Width, 0);
+                g.DrawLine(p, Width - Theme.ClockWidth - Theme.Gap, 15, Width - Theme.ClockWidth - Theme.Gap, Height - 15);
+            }
+            int clockX = Width - Theme.ClockWidth;
+            TextRenderer.DrawText(g, timeText, Theme.UiBold, new Rectangle(clockX, 7, Theme.ClockWidth - Theme.Gap, 23), Theme.Text, Theme.TextFlags | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, dateText, Theme.Small, new Rectangle(clockX, 30, Theme.ClockWidth - Theme.Gap, 19), Theme.Dim, Theme.TextFlags | TextFormatFlags.HorizontalCenter);
+            Image icon = Shell.NamedIcon("network", 16);
+            if (icon != null) g.DrawImageUnscaled(icon, statusBounds.Left + 6, (Height - 16) / 2);
+            Theme.TextLine(g, networkText, Theme.Small, new Rectangle(statusBounds.Left + 28, 0, clockX - statusBounds.Left - 44, Height), Theme.Dim);
+        }
         public void ToggleStart()
         {
             if (StartMenu == null) return;
             if (StartMenu.Visible) StartMenu.Hide(); else StartMenu.Open();
+            start.Active = StartMenu.Visible;
         }
-
         private void Refresh_()
         {
             DateTime n = DateTime.Now;
-            clock.Text = n.ToString("HH:mm") + "\n" + n.ToString("dd/MM/yyyy");
-            if (tick++ % 7 == 0) net.Text = Shell.IpSummary();
-
+            string nextTime = n.ToString("HH:mm"), nextDate = n.ToString("dd/MM/yyyy");
+            bool statusChanged = nextTime != timeText || nextDate != dateText;
+            timeText = nextTime; dateText = nextDate;
+            if (tick++ % 7 == 0)
+            {
+                string nextNetwork = Shell.IpSummary(); statusChanged |= nextNetwork != networkText; networkText = nextNetwork;
+                tip.SetToolTip(this, networkText);
+            }
+            if (statusChanged) Invalidate(statusBounds);
+            start.Active = StartMenu != null && StartMenu.Visible;
             IntPtr front = Native.GetForegroundWindow();
             List<IntPtr> list = new List<IntPtr>(); List<string> titles = new List<string>();
             Native.EnumWindows(delegate(IntPtr h, IntPtr l)
@@ -220,16 +660,17 @@ namespace ManzoloShell
                 List<Control> old = new List<Control>();
                 foreach (Control c in windows.Controls) old.Add(c);
                 windows.Controls.Clear();
-                foreach (Control c in old) c.Dispose();   // Clear() alone leaks the buttons
-                int w = ordered.Count == 0 ? 180 : Math.Max(60, Math.Min(190, (windows.Width - 4) / ordered.Count - 4));
+                foreach (Control c in old) { tip.SetToolTip(c, null); c.Dispose(); }   // Clear() alone leaks the buttons
+                int w = ordered.Count == 0 ? 180 : Math.Max(60, Math.Min(Theme.TaskMaxWidth, (windows.Width - 4) / ordered.Count - 4));
                 foreach (IntPtr h in ordered)
                 {
-                    Button b = Theme.FlatButton(titles[list.IndexOf(h)], Theme.BarHot);
+                    ShellButton b = new ShellButton(); b.Text = titles[list.IndexOf(h)];
+                    b.TabStop = false; b.AlignLeft = true; b.Underline = true; b.AccessibleName = b.Text;
                     b.Tag = h; b.Size = new Size(w, windows.Height - 2); b.Margin = new Padding(2, 0, 2, 0);
                     b.TextAlign = ContentAlignment.MiddleLeft; b.ImageAlign = ContentAlignment.MiddleLeft;
                     b.TextImageRelation = TextImageRelation.ImageBeforeText; b.AutoEllipsis = true;
                     b.Image = WindowIcon(h);
-                    b.Click += WindowClick;
+                    b.Click += WindowClick; tip.SetToolTip(b, b.Text);
                     windows.Controls.Add(b);
                 }
                 windows.ResumeLayout();
@@ -238,7 +679,7 @@ namespace ManzoloShell
                 foreach (IntPtr h in gone) { if (icons[h] != null) icons[h].Dispose(); icons.Remove(h); }
             }
             foreach (Control c in windows.Controls)
-                c.BackColor = (IntPtr)c.Tag == lastFront && !Native.IsIconic(lastFront) ? Theme.BarActive : Theme.BarHot;
+                ((ShellButton)c).Active = (IntPtr)c.Tag == lastFront && !Native.IsIconic(lastFront);
         }
 
         private void WindowClick(object sender, EventArgs e)
@@ -267,157 +708,161 @@ namespace ManzoloShell
             icons[h] = im;
             return im;
         }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { timer.Stop(); timer.Dispose(); tip.Dispose(); }
+            base.Dispose(disposing); // Buttons release their references before their borrowed images go away.
+            if (disposing)
+            {
+                foreach (Image im in icons.Values) if (im != null) im.Dispose();
+                icons.Clear();
+            }
+        }
     }
 
-    /// <summary>The Start menu: categories on the left, their programs on the right, power buttons below.</summary>
+    /// <summary>Rounded launcher with a quiet category rail and comfortably spaced program rows.</summary>
     internal sealed class StartForm : Form
     {
-        private readonly ListBox cats = new ListBox();
-        private readonly ListView progs = new ListView();
-        private readonly ImageList images = new ImageList();
+        private readonly MenuList cats = new MenuList(), progs = new MenuList();
+        private readonly List<ShellButton> actions = new List<ShellButton>();
         private readonly DesktopForm desktop;
         private List<Item> items = new List<Item>();
-
+        private string categoryTitle = "";
         public StartForm(DesktopForm d)
         {
             desktop = d;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Text = Shell.Title + " start"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
-            StartPosition = FormStartPosition.Manual; BackColor = Theme.MenuBack; Size = new Size(560, 520); KeyPreview = true;
-
-            Label head = new Label();
-            head.Text = Shell.Title; head.Font = Theme.UiBold; head.ForeColor = Theme.Text; head.BackColor = Theme.Accent;
-            head.TextAlign = ContentAlignment.MiddleLeft; head.Padding = new Padding(12, 0, 0, 0);
-            head.Bounds = new Rectangle(0, 0, Width, 40);
-            Controls.Add(head);
-
-            cats.Bounds = new Rectangle(0, 40, 200, Height - 40 - 52); cats.BorderStyle = BorderStyle.None;
-            cats.BackColor = Theme.MenuSide; cats.ForeColor = Theme.Text; cats.Font = Theme.UiBold;
-            cats.DrawMode = DrawMode.OwnerDrawFixed; cats.ItemHeight = 36; cats.IntegralHeight = false;
-            cats.DrawItem += DrawCategory;
-            cats.SelectedIndexChanged += delegate { ShowCategory(); };
-            cats.MouseMove += delegate(object s, MouseEventArgs e)
-            {
-                int i = cats.IndexFromPoint(e.Location);
-                if (i >= 0 && i != cats.SelectedIndex) cats.SelectedIndex = i;
-            };
+            StartPosition = FormStartPosition.Manual; BackColor = Theme.MenuBack; Size = new Size(Theme.MenuWidth, Theme.MenuHeight); KeyPreview = true;
+            cats.BackColor = Theme.MenuSide; cats.SelectOnHover = true; cats.TabIndex = 0;
+            cats.AccessibleName = Shell.L("Categories", "Categorie");
+            cats.SelectionChanged += delegate { ShowCategory(); };
+            cats.ItemActivated += delegate { progs.Focus(); };
+            cats.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Right) { progs.Focus(); e.Handled = true; } };
             Controls.Add(cats);
-
-            images.ImageSize = new Size(24, 24); images.ColorDepth = ColorDepth.Depth32Bit;
-            progs.Bounds = new Rectangle(204, 44, Width - 208, Height - 44 - 56); progs.BorderStyle = BorderStyle.None;
-            progs.BackColor = Theme.MenuBack; progs.ForeColor = Theme.Text; progs.Font = Theme.Ui;
-            progs.View = View.Details; progs.HeaderStyle = ColumnHeaderStyle.None; progs.FullRowSelect = true; progs.MultiSelect = false;
-            progs.SmallImageList = images; progs.Activation = ItemActivation.OneClick; progs.HotTracking = false; progs.HideSelection = false;
-            progs.Columns.Add("", progs.Width - 24);
-            progs.ItemActivate += delegate { if (progs.SelectedItems.Count > 0) Pick((Item)progs.SelectedItems[0].Tag); };
+            progs.TabIndex = 1; progs.AccessibleName = Shell.L("Programs", "Programmi");
+            progs.EmptyText = Shell.L("No programs found", "Nessun programma trovato");
+            progs.ItemActivated += delegate { if (progs.SelectedEntry != null) Pick(progs.SelectedEntry.Item); };
+            progs.KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Left) { cats.Focus(); e.Handled = true; } };
             Controls.Add(progs);
-
-            Panel bottom = new Panel();
-            bottom.Bounds = new Rectangle(0, Height - 52, Width, 52); bottom.BackColor = Theme.MenuSide;
-            Controls.Add(bottom);
-            int x = 8;
-            x = PowerButton(bottom, x, "run", Shell.L("Run...", "Esegui..."), Theme.BarHot, delegate { Hide(); RunForm.Open(); });
-            x = PowerButton(bottom, x, "reboot", Shell.L("Reboot", "Riavvia"), Color.FromArgb(150, 92, 30), delegate { Power(Shell.RebootCmd, Shell.L("Reboot the computer?", "Riavviare il computer?")); });
-            x = PowerButton(bottom, x, "shutdown", Shell.L("Shut down", "Spegni"), Color.FromArgb(160, 44, 44), delegate { Power(Shell.ShutdownCmd, Shell.L("Shut the computer down?", "Spegnere il computer?")); });
-            PowerButton(bottom, x, "close", Shell.L("Close shell", "Chiudi shell"), Theme.BarHot, delegate
+            AddAction("run", Shell.L("Run...", "Esegui..."), Theme.Mint, delegate { Hide(); RunForm.Open(); });
+            AddAction("reboot", Shell.L("Reboot", "Riavvia"), Theme.Amber, delegate { Power(Shell.RebootCmd, Shell.L("Reboot the computer?", "Riavviare il computer?")); });
+            AddAction("shutdown", Shell.L("Shut down", "Spegni"), Theme.Coral, delegate { Power(Shell.ShutdownCmd, Shell.L("Shut the computer down?", "Spegnere il computer?")); });
+            AddAction("close", Shell.L("Close shell", "Chiudi shell"), Theme.Coral, delegate
             {
                 Hide();
                 if (MessageBox.Show(Shell.L("Close the shell and go back to what started it?", "Chiudere la shell e tornare a chi l'ha avviata?"), Shell.Title,
-                        MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Application.Exit();
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Application.Exit();
             });
-
+            LayoutParts(); Theme.RoundWindow(this);
             Deactivate += delegate { Hide(); };
-            KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) Hide(); };
+            KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { Hide(); e.Handled = true; e.SuppressKeyPress = true; } };
         }
         protected override CreateParams CreateParams
         {
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW; return cp; }
         }
-
-        private static int PowerButton(Panel p, int x, string icon, string text, Color c, EventHandler h)
+        private void AddAction(string icon, string text, Color accent, EventHandler handler)
         {
-            Button b = Theme.FlatButton(text, c);
-            b.Image = Shell.NamedIcon(icon, 16); b.TextImageRelation = TextImageRelation.ImageBeforeText;
-            b.Bounds = new Rectangle(x, 9, 128, 34); b.Click += h; p.Controls.Add(b);
-            return x + 136;
+            ShellButton b = new ShellButton(); b.Text = text; b.AccessibleName = text;
+            b.Font = Theme.Small; b.AccentColor = accent; b.Image = Shell.NamedIcon(icon, Theme.IconSize);
+            b.TabIndex = actions.Count + 2; b.Click += handler; actions.Add(b); Controls.Add(b);
         }
-
-        private void Power(string cmd, string question)
+        protected override void OnPaint(PaintEventArgs e)
         {
-            Hide();
-            if (MessageBox.Show(question, Shell.Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Shell.RunLine(cmd);
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle header = new Rectangle(1, 1, Width - 2, Theme.MenuHeader - 1);
+            using (LinearGradientBrush b = new LinearGradientBrush(header, Theme.Surface, Theme.MenuBack, 0f)) g.FillRectangle(b, header);
+            using (SolidBrush b = new SolidBrush(Theme.MenuSide))
+            {
+                g.FillRectangle(b, 1, Theme.MenuHeader, Theme.CategoryWidth, Height - Theme.MenuHeader - Theme.MenuFooter);
+                g.FillRectangle(b, 1, Height - Theme.MenuFooter, Width - 2, Theme.MenuFooter - 1);
+            }
+            Theme.FillRound(g, new Rectangle(18, 18, 42, 42), Theme.Radius, Theme.Selected);
+            Image mark = Shell.NamedIcon("start", 32);
+            if (mark != null) g.DrawImageUnscaled(mark, 23, 23);
+            Theme.TextLine(g, Shell.Title, Theme.Heading, new Rectangle(74, 15, Width - 94, 30), Theme.Text);
+            Theme.TextLine(g, Shell.L("Your workspace, ready.", "Il tuo spazio, pronto."), Theme.Small, new Rectangle(75, 45, Width - 95, 20), Theme.Dim);
+            Theme.TextLine(g, Shell.L("Categories", "Categorie"), Theme.Small, new Rectangle(20, Theme.MenuHeader + 8, Theme.CategoryWidth - 28, 25), Theme.Dim);
+            Theme.TextLine(g, categoryTitle, Theme.Small, new Rectangle(Theme.CategoryWidth + 22, Theme.MenuHeader + 8, Width - Theme.CategoryWidth - 42, 25), Theme.Dim);
+            using (Pen p = new Pen(Theme.Line))
+            {
+                g.DrawLine(p, 16, Height - Theme.MenuFooter, Width - 16, Height - Theme.MenuFooter);
+                g.DrawLine(p, 16, Theme.MenuHeader, Width - 16, Theme.MenuHeader);
+            }
+            Theme.WindowFrame(g, ClientRectangle);
         }
-
-        private void DrawCategory(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0) return;
-            bool sel = (e.State & DrawItemState.Selected) != 0;
-            using (SolidBrush b = new SolidBrush(sel ? Theme.Accent : Theme.MenuSide)) e.Graphics.FillRectangle(b, e.Bounds);
-            string cat = (string)cats.Items[e.Index];
-            Image im = Shell.CategoryIcon(cat, 24) ?? (cat == Shell.ScanCategory ? Shell.NamedIcon("usb", 24) : Shell.NamedIcon("tools", 24));
-            int tx = e.Bounds.X + 14;
-            if (im != null) { e.Graphics.DrawImage(im, new Rectangle(e.Bounds.X + 10, e.Bounds.Y + 6, 24, 24)); tx = e.Bounds.X + 44; }
-            TextRenderer.DrawText(e.Graphics, cat, Theme.Ui, new Rectangle(tx, e.Bounds.Y, e.Bounds.Right - tx - 22, e.Bounds.Height),
-                Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(e.Graphics, ">", Theme.Ui, new Rectangle(e.Bounds.Right - 20, e.Bounds.Y, 16, e.Bounds.Height), Theme.Dim, TextFormatFlags.VerticalCenter);
-        }
-
-        /// <summary>Looks at the drives again every time it opens: a stick plugged in later shows up.</summary>
+        /// <summary>Keep discovery on every open, and clamp to small PE displays.</summary>
         public void Open()
         {
             Reload();
             Rectangle s = Screen.PrimaryScreen.Bounds;
-            int h = Math.Min(520, s.Height - Theme.BarHeight);   // 640x480 screens exist
-            if (h != Height) { Height = h; LayoutParts(); }
-            Location = new Point(s.Left, s.Bottom - Theme.BarHeight - Height);
+            Size = new Size(Math.Min(Theme.MenuWidth, s.Width - Theme.Gap * 2), Math.Min(Theme.MenuHeight, s.Height - Theme.BarHeight - Theme.Gap * 2));
+            LayoutParts(); Theme.RoundWindow(this);
+            Location = new Point(s.Left + Theme.Gap, s.Bottom - Theme.BarHeight - Height - Theme.Gap);
             Show(); Activate(); cats.Focus();
         }
-
         private void LayoutParts()
         {
-            cats.Height = Height - 40 - 52; progs.Height = Height - 44 - 56;
-            foreach (Control c in Controls) if (c is Panel) c.Top = Height - 52;
+            int top = Theme.MenuHeader + 38;
+            int height = Math.Max(1, Height - top - Theme.MenuFooter - Theme.Gap);
+            cats.Bounds = new Rectangle(10, top, Theme.CategoryWidth - 20, height);
+            progs.Bounds = new Rectangle(Theme.CategoryWidth + 10, top, Math.Max(1, Width - Theme.CategoryWidth - 24), height);
+            int width = (Width - 32 - Theme.Gap * 3) / 4;
+            for (int i = 0; i < actions.Count; i++) actions[i].Bounds = new Rectangle(16 + i * (width + Theme.Gap), Height - Theme.MenuFooter + 16, width, Theme.MenuFooter - 32);
         }
-
         public void Reload()
         {
-            string keep = cats.SelectedItem as string;
-            items = Shell.CurrentItems();
-            desktop.SetItems(items);
-            cats.BeginUpdate(); cats.Items.Clear();
-            foreach (Item it in items) if (!cats.Items.Contains(it.Category)) cats.Items.Add(it.Category);
-            cats.EndUpdate();
-            if (cats.Items.Count > 0) cats.SelectedIndex = Math.Max(0, keep == null ? 0 : cats.Items.IndexOf(keep));
+            string keep = cats.SelectedEntry == null ? null : cats.SelectedEntry.Text;
+            items = Shell.CurrentItems(); desktop.SetItems(items);
+            cats.ClearEntries(); progs.ClearEntries(); categoryTitle = "";
+            List<string> names = new List<string>();
+            foreach (Item it in items)
+            {
+                if (names.Contains(it.Category)) continue;
+                names.Add(it.Category);
+                MenuList.Entry entry = new MenuList.Entry(); entry.Text = it.Category;
+                entry.Image = Shell.CategoryIcon(it.Category, Theme.IconSize) ?? Shell.NamedIcon(it.Category == Shell.ScanCategory ? "usb" : "tools", Theme.IconSize);
+                cats.Entries.Add(entry); // Named images are borrowed from Shell.
+            }
+            cats.UpdateEntries(); progs.UpdateEntries();
+            if (names.Count > 0) cats.SelectedIndex = Math.Max(0, keep == null ? 0 : names.IndexOf(keep));
+            Invalidate();
         }
-
         public Item ByWinKey(string key)
         {
             foreach (Item it in items) if (string.Equals(it.WinKey, key, StringComparison.OrdinalIgnoreCase)) return it;
             return null;
         }
-
         private void ShowCategory()
         {
-            string cat = cats.SelectedItem as string;
-            progs.BeginUpdate(); progs.Items.Clear(); images.Images.Clear();
+            string cat = cats.SelectedEntry == null ? null : cats.SelectedEntry.Text;
+            progs.ClearEntries();
             foreach (Item it in items)
             {
                 if (it.Category != cat) continue;
-                try { images.Images.Add(it.Img(24) ?? SystemIcons.Application.ToBitmap()); } catch { images.Images.Add(SystemIcons.Application); }
-                ListViewItem li = new ListViewItem(it.Name, images.Images.Count - 1);
-                li.Tag = it; li.ToolTipText = it.Resolved;
-                progs.Items.Add(li);
+                MenuList.Entry entry = new MenuList.Entry(); entry.Text = it.Name; entry.Item = it;
+                entry.Image = Theme.CopyItemIcon(it, Theme.IconSize); entry.OwnImage = true; progs.Entries.Add(entry);
             }
-            progs.EndUpdate();
+            progs.UpdateEntries(); categoryTitle = cat ?? Shell.L("Programs", "Programmi");
+            Invalidate(new Rectangle(Theme.CategoryWidth, Theme.MenuHeader, Width - Theme.CategoryWidth, 38));
         }
-
+        private void Power(string cmd, string question)
+        {
+            Hide();
+            if (MessageBox.Show(question, Shell.Title, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK) Shell.RunLine(cmd);
+        }
         private void Pick(Item it) { Hide(); Shell.Launch(it); }
     }
 
-    /// <summary>Win+R.</summary>
+    /// <summary>Win+R, using the same surfaces, focus accent and rounded buttons as Start.</summary>
     internal sealed class RunForm : Form
     {
         private static RunForm current;
-        /// <summary>One box only: a held Win+R must not open a pile of them.</summary>
+        private readonly TextBox command = new TextBox();
+        private Point dragOrigin;
+        private bool dragging;
+        private Rectangle inputFrame;
         public static void Open()
         {
             if (current != null && !current.IsDisposed) { current.Activate(); return; }
@@ -425,20 +870,54 @@ namespace ManzoloShell
         }
         private RunForm()
         {
-            Text = Shell.L("Run", "Esegui"); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-            ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; ClientSize = new Size(420, 92); Font = Theme.Ui;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Text = Shell.L("Run", "Esegui"); FormBorderStyle = FormBorderStyle.None; MaximizeBox = false; MinimizeBox = false;
+            ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+            ClientSize = new Size(Theme.RunWidth, Theme.RunHeight); Font = Theme.Ui; BackColor = Theme.MenuBack;
             Rectangle s = Screen.PrimaryScreen.Bounds;
-            Location = new Point(s.Left + 12, s.Bottom - Theme.BarHeight - Height - 12);
-            Label l = new Label(); l.Text = Shell.L("Program, folder or command:", "Programma, cartella o comando:"); l.Bounds = new Rectangle(12, 10, 396, 20);
-            TextBox t = new TextBox(); t.Bounds = new Rectangle(12, 32, 396, 24);
-            Button ok = new Button(); ok.Text = "OK"; ok.Bounds = new Rectangle(248, 60, 76, 26);
-            Button no = new Button(); no.Text = Shell.L("Cancel", "Annulla"); no.Bounds = new Rectangle(332, 60, 76, 26);
-            ok.Click += delegate { string line = t.Text; Close(); Shell.RunLine(line); };
-            no.Click += delegate { Close(); };
+            Location = new Point(s.Left + Theme.Gap, s.Bottom - Theme.BarHeight - Height - Theme.Gap);
+            inputFrame = new Rectangle(20, 112, ClientSize.Width - 40, 42);
+            command.BorderStyle = BorderStyle.None; command.Font = Theme.Ui; command.BackColor = Theme.Input; command.ForeColor = Theme.Text;
+            command.Bounds = new Rectangle(inputFrame.X + 12, inputFrame.Y + (inputFrame.Height - command.PreferredHeight) / 2, inputFrame.Width - 24, command.PreferredHeight);
+            command.AccessibleName = Shell.L("Program, folder or command", "Programma, cartella o comando"); command.TabIndex = 0;
+            command.GotFocus += delegate { Invalidate(inputFrame); }; command.LostFocus += delegate { Invalidate(inputFrame); };
+            ShellButton ok = new ShellButton(); ok.Text = Shell.L("Run", "Esegui"); ok.Image = Shell.NamedIcon("run", Theme.IconSize); ok.Active = true;
+            ok.Bounds = new Rectangle(Width - 244, 174, 108, 36); ok.TabIndex = 1;
+            ShellButton no = new ShellButton(); no.Text = Shell.L("Cancel", "Annulla"); no.Bounds = new Rectangle(Width - 128, 174, 108, 36); no.TabIndex = 2;
+            ShellButton close = new ShellButton(); close.Text = ""; close.Image = Shell.NamedIcon("close", 16); close.AccentColor = Theme.Coral;
+            close.Bounds = new Rectangle(Width - 48, 16, 30, 30); close.AccessibleName = Shell.L("Close", "Chiudi"); close.TabIndex = 3;
+            ok.Click += delegate { string line = command.Text; Close(); Shell.RunLine(line); };
+            no.Click += delegate { Close(); }; close.Click += delegate { Close(); };
             AcceptButton = ok; CancelButton = no;
-            Controls.Add(l); Controls.Add(t); Controls.Add(ok); Controls.Add(no);
-            Shown += delegate { Activate(); t.Focus(); };
+            Controls.Add(command); Controls.Add(ok); Controls.Add(no); Controls.Add(close);
+            Theme.RoundWindow(this);
+            Shown += delegate { Activate(); command.Focus(); };
         }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Theme.FillRound(g, new Rectangle(20, 20, 40, 40), Theme.Radius, Theme.Selected);
+            Image icon = Shell.NamedIcon("run", Theme.IconSize);
+            if (icon != null) g.DrawImageUnscaled(icon, 28, 28);
+            Theme.TextLine(g, Text, Theme.Heading, new Rectangle(74, 20, Width - 140, 40), Theme.Text);
+            Theme.TextLine(g, Shell.L("Program, folder or command:", "Programma, cartella o comando:"), Theme.Ui, new Rectangle(20, 76, Width - 40, 26), Theme.Dim);
+            Theme.FillRound(g, inputFrame, Theme.Radius, Theme.Input);
+            Theme.StrokeRound(g, inputFrame, Theme.Radius, command.Focused ? Theme.Mint : Theme.Line);
+            Theme.WindowFrame(g, ClientRectangle);
+        }
+        // A borderless dialog still has a draggable header; no extra native dependencies.
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && e.Y < 68) { dragging = true; dragOrigin = e.Location; Capture = true; }
+            base.OnMouseDown(e);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (dragging) { Point p = PointToScreen(e.Location); Location = new Point(p.X - dragOrigin.X, p.Y - dragOrigin.Y); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseUp(MouseEventArgs e) { dragging = false; Capture = false; base.OnMouseUp(e); }
+        protected override void OnMouseCaptureChanged(EventArgs e) { dragging = false; base.OnMouseCaptureChanged(e); }
     }
 
     internal static class Program
