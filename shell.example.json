@@ -1,0 +1,24 @@
+{
+  // Put this file next to ManzoloShell.exe as shell.json. Everything is optional.
+  "title": "My PE",
+  "language": "en",                  // "it" picks name_it / category_it where given
+  "hideParentConsole": true,         // hide the cmd window that started the shell (startnet.cmd)
+  "color1": "#123456", "color2": "#286e96",   // desktop gradient; or "wallpaper": "%SHELL%\\wall.jpg"
+  "reboot": "wpeutil.exe reboot",
+  "shutdown": "wpeutil.exe shutdown",
+
+  // Folders looked for on EVERY drive each time Start opens: a program dropped there
+  // (name.exe, name.cmd, name.bat, or a folder with one main exe) shows up by itself.
+  "scan": ["PE\\Tools"],
+  "scanCategory": "On the stick",
+
+  // Items that are not found on this machine are simply not shown.
+  // path: a full path, a bare name (looked for in System32 and PATH), %SHELL%\... (the shell's folder),
+  //       or ?:\... (looked for on every drive: for tools on the stick or on the ISO).
+  "items": [
+    { "name": "Command prompt", "category": "Windows tools", "path": "cmd.exe", "desktop": true },
+    { "name": "PowerShell", "category": "Windows tools", "path": "%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe", "args": "-NoExit -NoLogo" },
+    { "name": "Notepad", "name_it": "Blocco note", "category": "Windows tools", "path": "notepad.exe", "desktop": true },
+    { "name": "Files", "category": "Files", "path": "?:\\PE\\Programs\\Explorer++\\Explorer++.exe", "desktop": true, "winKey": "E" }
+  ]
+}

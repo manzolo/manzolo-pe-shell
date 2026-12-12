@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">Repair: open spanner</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 4a8 8 0 0 0-9 10L4 21a4 4 0 0 0 6 6l7-7A8 8 0 0 0 28 11l-6 5-5-5Z" fill="#83e4c4"/>
+    <circle cx="7.5" cy="23.5" r="1.5" fill="#182c40" stroke="none"/>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">USB: portable memory stick, no USB logo</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 12V3h10v9" fill="#f4f8fc"/>
+    <path d="M14 6v3m4-3v3" stroke="#182c40"/>
+    <rect x="8" y="12" width="16" height="17" rx="4" fill="#83e4c4"/>
+    <path d="M13 24h6" stroke="#182c40"/>
+  </g>
+</svg>

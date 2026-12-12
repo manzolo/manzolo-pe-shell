@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">Run: play arrow with motion strokes</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="19" cy="16" r="10" fill="#182c40"/>
+    <path d="m17 11 7 5-7 5Z" fill="#83e4c4" stroke="none"/>
+    <path d="M3 10h3M2 16h4m-3 6h3" stroke="#83e4c4"/>
+  </g>
+</svg>

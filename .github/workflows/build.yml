@@ -1,0 +1,49 @@
+name: build
+
+# Compiles the shell with the C# compiler that ships in Windows, checks that it starts and reads its
+# configuration, and on a version tag (v*) publishes the zip as a release.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: cmd
+        run: build.cmd
+      - name: Check (no windows, default configuration, then the example one)
+        shell: powershell
+        run: |
+          $p = Start-Process out\ManzoloShell.exe -ArgumentList '--check' -Wait -PassThru
+          Get-Content out\shell.log
+          if ($p.ExitCode -ne 0) { throw "check with the default configuration: exit $($p.ExitCode)" }
+          Copy-Item shell.example.json out\shell.json
+          $p = Start-Process out\ManzoloShell.exe -ArgumentList '--check' -Wait -PassThru
+          Get-Content out\shell.log
+          if ($p.ExitCode -ne 0) { throw "check with shell.example.json: exit $($p.ExitCode)" }
+          Remove-Item out\shell.json, out\shell.log
+      - name: Zip
+        shell: powershell
+        run: |
+          Copy-Item LICENSE, README.md, shell.example.json out\
+          Compress-Archive out\* ManzoloShell.zip
+          Get-FileHash ManzoloShell.zip -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ManzoloShell
+          path: ManzoloShell.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME ManzoloShell.zip --title "Manzolo PE Shell $env:GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">Files: open folder</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 25V8a2 2 0 0 1 2-2h7l4 4h11v15Z" fill="#ffd58a"/>
+    <path d="M3 14h26l-3 12H6Z" fill="#ffd58a" stroke="#182c40"/>
+    <path d="M7 25h18" stroke="#f4f8fc"/>
+  </g>
+</svg>

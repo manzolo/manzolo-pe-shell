@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">Tools: service toolbox</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M11 9V5h10v4" fill="none"/>
+    <rect x="3" y="10" width="26" height="18" rx="3" fill="#ffd58a"/>
+    <path d="M4 17h24" stroke="#182c40"/>
+    <rect x="13" y="14" width="6" height="7" rx="1" fill="#182c40" stroke="none"/>
+  </g>
+</svg>

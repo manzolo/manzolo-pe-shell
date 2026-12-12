@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">Reboot: return arrow around a power stem</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M23 7a12 12 0 1 0 4 16" fill="none" stroke-width="3"/>
+    <path d="M23 2v7h-7" fill="none" stroke="#83e4c4" stroke-width="3"/>
+    <path d="M16 11v9" stroke="#83e4c4" stroke-width="3"/>
+  </g>
+</svg>

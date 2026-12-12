@@ -102,7 +102,8 @@ namespace ManzoloShell
                 foreach (Cell c in cells)
                 {
                     if (c == selected) using (SolidBrush b = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) g.FillRectangle(b, c.R);
-                    if (c.It.Icon != null) g.DrawIcon(c.It.Icon, new Rectangle(c.R.X + 32, c.R.Y + 8, 32, 32));
+                    Image im = c.It.Img(32);
+                    if (im != null) g.DrawImage(im, new Rectangle(c.R.X + 32, c.R.Y + 8, 32, 32));
                     RectangleF tr = new RectangleF(c.R.X + 2, c.R.Y + 46, c.R.Width - 4, 38);
                     g.DrawString(c.It.Name, Theme.Ui, Brushes.Black, new RectangleF(tr.X + 1, tr.Y + 1, tr.Width, tr.Height), sf);
                     g.DrawString(c.It.Name, Theme.Ui, Brushes.White, tr, sf);
@@ -149,6 +150,9 @@ namespace ManzoloShell
 
             start = Theme.FlatButton("  " + "Start", Theme.Accent);
             start.Font = Theme.UiBold; start.Size = new Size(96, Theme.BarHeight); start.Location = new Point(0, 0);
+            start.Image = Shell.NamedIcon("start", 24); start.ImageAlign = ContentAlignment.MiddleLeft;
+            start.TextImageRelation = TextImageRelation.ImageBeforeText;
+            if (start.Image != null) start.Text = "Start";
             start.Click += delegate { ToggleStart(); };
             Controls.Add(start);
 
@@ -198,8 +202,9 @@ namespace ManzoloShell
                 list.Add(h); titles.Add(sb.ToString());
                 return true;
             }, IntPtr.Zero);
-            if (list.Contains(front)) lastFront = front;
-            else if (!list.Contains(lastFront)) lastFront = IntPtr.Zero;
+            // The bar never takes the focus, so "front" is still the window the user was in. If it is the desktop
+            // (or nothing), no window is in front: a click on a button must bring it forward, not minimise it.
+            lastFront = list.Contains(front) ? front : IntPtr.Zero;
 
             // Keep the order in which the windows appeared: EnumWindows gives them by depth, which changes at every click.
             List<IntPtr> ordered = new List<IntPtr>();
@@ -211,7 +216,11 @@ namespace ManzoloShell
             if (sig.ToString() != signature)
             {
                 signature = sig.ToString();
-                windows.SuspendLayout(); windows.Controls.Clear();
+                windows.SuspendLayout();
+                List<Control> old = new List<Control>();
+                foreach (Control c in windows.Controls) old.Add(c);
+                windows.Controls.Clear();
+                foreach (Control c in old) c.Dispose();   // Clear() alone leaks the buttons
                 int w = ordered.Count == 0 ? 180 : Math.Max(60, Math.Min(190, (windows.Width - 4) / ordered.Count - 4));
                 foreach (IntPtr h in ordered)
                 {
@@ -226,7 +235,7 @@ namespace ManzoloShell
                 windows.ResumeLayout();
                 List<IntPtr> gone = new List<IntPtr>();
                 foreach (IntPtr h in icons.Keys) if (!ordered.Contains(h)) gone.Add(h);
-                foreach (IntPtr h in gone) icons.Remove(h);
+                foreach (IntPtr h in gone) { if (icons[h] != null) icons[h].Dispose(); icons.Remove(h); }
             }
             foreach (Control c in windows.Controls)
                 c.BackColor = (IntPtr)c.Tag == lastFront && !Native.IsIconic(lastFront) ? Theme.BarActive : Theme.BarHot;
@@ -252,7 +261,7 @@ namespace ManzoloShell
                 if (r == IntPtr.Zero) Native.SendMessageTimeout(h, Native.WM_GETICON, IntPtr.Zero, IntPtr.Zero, 2, 80, out r);
                 if (r == IntPtr.Zero) r = Native.GetClassLongPtr(h, Native.GCLP_HICONSM);
                 if (r == IntPtr.Zero) r = Native.GetClassLongPtr(h, Native.GCLP_HICON);
-                if (r != IntPtr.Zero) using (Icon ic = Icon.FromHandle(r)) im = new Bitmap(ic.ToBitmap(), 16, 16);
+                if (r != IntPtr.Zero) using (Icon ic = Icon.FromHandle(r)) using (Bitmap full = ic.ToBitmap()) im = new Bitmap(full, 16, 16);
             }
             catch { im = null; }
             icons[h] = im;
@@ -306,10 +315,10 @@ namespace ManzoloShell
             bottom.Bounds = new Rectangle(0, Height - 52, Width, 52); bottom.BackColor = Theme.MenuSide;
             Controls.Add(bottom);
             int x = 8;
-            x = PowerButton(bottom, x, Shell.L("Run...", "Esegui..."), Theme.BarHot, delegate { Hide(); new RunForm().Show(); });
-            x = PowerButton(bottom, x, Shell.L("Reboot", "Riavvia"), Color.FromArgb(150, 92, 30), delegate { Power(Shell.RebootCmd, Shell.L("Reboot the computer?", "Riavviare il computer?")); });
-            x = PowerButton(bottom, x, Shell.L("Shut down", "Spegni"), Color.FromArgb(160, 44, 44), delegate { Power(Shell.ShutdownCmd, Shell.L("Shut the computer down?", "Spegnere il computer?")); });
-            PowerButton(bottom, x, Shell.L("Close shell", "Chiudi shell"), Theme.BarHot, delegate
+            x = PowerButton(bottom, x, "run", Shell.L("Run...", "Esegui..."), Theme.BarHot, delegate { Hide(); RunForm.Open(); });
+            x = PowerButton(bottom, x, "reboot", Shell.L("Reboot", "Riavvia"), Color.FromArgb(150, 92, 30), delegate { Power(Shell.RebootCmd, Shell.L("Reboot the computer?", "Riavviare il computer?")); });
+            x = PowerButton(bottom, x, "shutdown", Shell.L("Shut down", "Spegni"), Color.FromArgb(160, 44, 44), delegate { Power(Shell.ShutdownCmd, Shell.L("Shut the computer down?", "Spegnere il computer?")); });
+            PowerButton(bottom, x, "close", Shell.L("Close shell", "Chiudi shell"), Theme.BarHot, delegate
             {
                 Hide();
                 if (MessageBox.Show(Shell.L("Close the shell and go back to what started it?", "Chiudere la shell e tornare a chi l'ha avviata?"), Shell.Title,
@@ -324,9 +333,10 @@ namespace ManzoloShell
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW; return cp; }
         }
 
-        private static int PowerButton(Panel p, int x, string text, Color c, EventHandler h)
+        private static int PowerButton(Panel p, int x, string icon, string text, Color c, EventHandler h)
         {
             Button b = Theme.FlatButton(text, c);
+            b.Image = Shell.NamedIcon(icon, 16); b.TextImageRelation = TextImageRelation.ImageBeforeText;
             b.Bounds = new Rectangle(x, 9, 128, 34); b.Click += h; p.Controls.Add(b);
             return x + 136;
         }
@@ -342,7 +352,11 @@ namespace ManzoloShell
             if (e.Index < 0) return;
             bool sel = (e.State & DrawItemState.Selected) != 0;
             using (SolidBrush b = new SolidBrush(sel ? Theme.Accent : Theme.MenuSide)) e.Graphics.FillRectangle(b, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, (string)cats.Items[e.Index], Theme.Ui, new Rectangle(e.Bounds.X + 14, e.Bounds.Y, e.Bounds.Width - 26, e.Bounds.Height),
+            string cat = (string)cats.Items[e.Index];
+            Image im = Shell.CategoryIcon(cat, 24) ?? (cat == Shell.ScanCategory ? Shell.NamedIcon("usb", 24) : Shell.NamedIcon("tools", 24));
+            int tx = e.Bounds.X + 14;
+            if (im != null) { e.Graphics.DrawImage(im, new Rectangle(e.Bounds.X + 10, e.Bounds.Y + 6, 24, 24)); tx = e.Bounds.X + 44; }
+            TextRenderer.DrawText(e.Graphics, cat, Theme.Ui, new Rectangle(tx, e.Bounds.Y, e.Bounds.Right - tx - 22, e.Bounds.Height),
                 Theme.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             TextRenderer.DrawText(e.Graphics, ">", Theme.Ui, new Rectangle(e.Bounds.Right - 20, e.Bounds.Y, 16, e.Bounds.Height), Theme.Dim, TextFormatFlags.VerticalCenter);
         }
@@ -352,8 +366,16 @@ namespace ManzoloShell
         {
             Reload();
             Rectangle s = Screen.PrimaryScreen.Bounds;
+            int h = Math.Min(520, s.Height - Theme.BarHeight);   // 640x480 screens exist
+            if (h != Height) { Height = h; LayoutParts(); }
             Location = new Point(s.Left, s.Bottom - Theme.BarHeight - Height);
             Show(); Activate(); cats.Focus();
+        }
+
+        private void LayoutParts()
+        {
+            cats.Height = Height - 40 - 52; progs.Height = Height - 44 - 56;
+            foreach (Control c in Controls) if (c is Panel) c.Top = Height - 52;
         }
 
         public void Reload()
@@ -380,7 +402,7 @@ namespace ManzoloShell
             foreach (Item it in items)
             {
                 if (it.Category != cat) continue;
-                try { images.Images.Add(it.Icon ?? SystemIcons.Application); } catch { images.Images.Add(SystemIcons.Application); }
+                try { images.Images.Add(it.Img(24) ?? SystemIcons.Application.ToBitmap()); } catch { images.Images.Add(SystemIcons.Application); }
                 ListViewItem li = new ListViewItem(it.Name, images.Images.Count - 1);
                 li.Tag = it; li.ToolTipText = it.Resolved;
                 progs.Items.Add(li);
@@ -394,7 +416,14 @@ namespace ManzoloShell
     /// <summary>Win+R.</summary>
     internal sealed class RunForm : Form
     {
-        public RunForm()
+        private static RunForm current;
+        /// <summary>One box only: a held Win+R must not open a pile of them.</summary>
+        public static void Open()
+        {
+            if (current != null && !current.IsDisposed) { current.Activate(); return; }
+            current = new RunForm(); current.Show();
+        }
+        private RunForm()
         {
             Text = Shell.L("Run", "Esegui"); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual; ClientSize = new Size(420, 92); Font = Theme.Ui;
@@ -430,6 +459,13 @@ namespace ManzoloShell
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Shell.LoadConfig();
+                if (args.Length > 0 && args[0] == "--check")
+                {
+                    // No windows: reads the configuration, looks for the items, writes what it found. For build checks.
+                    int n = Shell.CurrentItems().Count;
+                    Shell.Log("check: " + n + " of " + Shell.Configured.Count + " configured items found here");
+                    return n > 0 ? 0 : 3;
+                }
                 Application.ThreadException += delegate(object s, ThreadExceptionEventArgs e) { Shell.Log("error: " + e.Exception); };
 
                 IntPtr console = IntPtr.Zero;
@@ -440,14 +476,18 @@ namespace ManzoloShell
                 }
                 Rectangle scr = Screen.PrimaryScreen.Bounds;
                 Native.RECT old = new Native.RECT(); old.Right = scr.Width; old.Bottom = scr.Height;
-                Native.RECT area = old; area.Bottom = scr.Height - Theme.BarHeight;
+                Native.SystemParametersInfo(Native.SPI_GETWORKAREA, 0, ref old, 0);   // what to put back on exit
+                Native.RECT area = new Native.RECT(); area.Right = scr.Width; area.Bottom = scr.Height - Theme.BarHeight;
+                Native.MINIMIZEDMETRICS oldMm = new Native.MINIMIZEDMETRICS(); bool mmChanged = false;
+                try
+                {
                 Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref area, Native.SPIF_SENDCHANGE);
                 // Without Explorer a minimised window becomes a stub at the bottom of the screen: hide it, the bar shows it.
                 Native.MINIMIZEDMETRICS mm = new Native.MINIMIZEDMETRICS(); mm.cbSize = Marshal.SizeOf(typeof(Native.MINIMIZEDMETRICS));
                 if (Native.SystemParametersInfo(Native.SPI_GETMINIMIZEDMETRICS, (uint)mm.cbSize, ref mm, 0))
                 {
-                    mm.iArrange |= 8;
-                    Native.SystemParametersInfo(Native.SPI_SETMINIMIZEDMETRICS, (uint)mm.cbSize, ref mm, 0);
+                    oldMm = mm; mm.iArrange |= 8;
+                    mmChanged = Native.SystemParametersInfo(Native.SPI_SETMINIMIZEDMETRICS, (uint)mm.cbSize, ref mm, 0);
                 }
 
                 DesktopForm desk = new DesktopForm();
@@ -460,12 +500,18 @@ namespace ManzoloShell
                 Shell.Log("shell up, " + scr.Width + "x" + scr.Height + (hook == IntPtr.Zero ? ", no keyboard hook" : ""));
 
                 Application.Run(desk);
-
-                if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
-                Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref old, Native.SPIF_SENDCHANGE);
-                if (console != IntPtr.Zero) Native.ShowWindow(console, Native.SW_SHOW);
                 Shell.Log("shell closed");
                 return 0;
+                }
+                catch (Exception e) { Shell.Log("fatal: " + e); return 1; }
+                finally
+                {
+                    // Whatever happened, leave the machine as it was: hook off, work area back, console visible.
+                    if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
+                    Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref old, Native.SPIF_SENDCHANGE);
+                    if (mmChanged) Native.SystemParametersInfo(Native.SPI_SETMINIMIZEDMETRICS, (uint)oldMm.cbSize, ref oldMm, 0);
+                    if (console != IntPtr.Zero) Native.ShowWindow(console, Native.SW_SHOW);
+                }
             }
         }
 
@@ -488,7 +534,7 @@ namespace ManzoloShell
                 {
                     winUsed = true;
                     string key = ((Keys)k.vkCode).ToString();
-                    if (key == "R") { bar.BeginInvoke((MethodInvoker)delegate { new RunForm().Show(); }); return new IntPtr(1); }
+                    if (key == "R") { bar.BeginInvoke((MethodInvoker)delegate { RunForm.Open(); }); return new IntPtr(1); }
                     Item it = startMenu.ByWinKey(key);
                     if (it != null) { bar.BeginInvoke((MethodInvoker)delegate { Shell.Launch(it); }); return new IntPtr(1); }
                 }

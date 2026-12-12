@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Manzolo PE Shell artwork. SPDX-License-Identifier: MIT -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+  <title id="title">System: monitor and processor</title>
+  <g stroke="#f4f8fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="5" width="26" height="19" rx="3" fill="#182c40"/>
+    <path d="M12 28h8m-4-4v4" fill="none"/>
+    <path d="M12 9v2m8-2v2m-8 7v2m8-2v2M9 12h2m-2 5h2m10-5h2m-2 5h2" stroke="#83e4c4"/>
+    <rect x="11" y="11" width="10" height="7" rx="1" fill="#83e4c4" stroke="none"/>
+  </g>
+</svg>

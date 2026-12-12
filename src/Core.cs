@@ -35,7 +35,7 @@ namespace ManzoloShell
         public const int SW_HIDE = 0, SW_SHOW = 5, SW_MINIMIZE = 6, SW_RESTORE = 9;
         public const int WM_GETICON = 0x7F, WM_WINDOWPOSCHANGING = 0x46, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104;
         public const int GCLP_HICON = -14, GCLP_HICONSM = -34;
-        public const uint SPI_SETWORKAREA = 0x2F, SPI_GETMINIMIZEDMETRICS = 0x2B, SPI_SETMINIMIZEDMETRICS = 0x2C, SPIF_SENDCHANGE = 2;
+        public const uint SPI_GETWORKAREA = 0x30, SPI_SETWORKAREA = 0x2F, SPI_GETMINIMIZEDMETRICS = 0x2B, SPI_SETMINIMIZEDMETRICS = 0x2C, SPIF_SENDCHANGE = 2;
         public const uint SWP_NOZORDER = 4;
         public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
 
@@ -167,10 +167,22 @@ namespace ManzoloShell
 
     internal sealed class Item
     {
-        public string Name, Category, Path, Args, WinKey;
+        public string Name, Category, Path, Args, WinKey, IconName;
         public bool Desktop;
         public string Resolved;     // full path found on this machine, or null
         public Icon Icon;
+
+        /// <summary>The picture at this size: the named icon of the set if the item asks for one, a script's
+        /// default, otherwise the program's own icon.</summary>
+        public Image Img(int size)
+        {
+            string name = IconName;
+            if (name == null && Resolved != null && !Resolved.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = "script";
+            Image im = Shell.NamedIcon(name, size);
+            if (im != null) return im;
+            try { if (Icon != null) return new Bitmap(Icon.ToBitmap(), size, size); } catch { }
+            return Shell.NamedIcon("program", size);
+        }
     }
 
     internal static class Shell
@@ -183,6 +195,28 @@ namespace ManzoloShell
         public static string Wallpaper;
         public static readonly List<Item> Configured = new List<Item>();
         public static readonly List<string> ScanDirs = new List<string>();
+        public static readonly Dictionary<string, string> CategoryIcons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, Image> named = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>An icon of the set: icons\&lt;name&gt;-&lt;size&gt;.png next to the exe (sizes 16, 24, 32, 48). Null if missing.</summary>
+        public static Image NamedIcon(string name, int size)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            string key = name + "-" + size; Image im;
+            if (named.TryGetValue(key, out im)) return im;
+            try
+            {
+                string f = System.IO.Path.Combine(System.IO.Path.Combine(Dir, "icons"), key + ".png");
+                if (File.Exists(f)) using (Image src = Image.FromFile(f)) im = new Bitmap(src);
+            }
+            catch (Exception e) { Log("icon " + key + ": " + e.Message); im = null; }
+            named[key] = im;
+            return im;
+        }
+        public static Image CategoryIcon(string category, int size)
+        {
+            string n; return CategoryIcons.TryGetValue(category ?? "", out n) ? NamedIcon(n, size) : null;
+        }
         private static string logFile;
         private static readonly Dictionary<string, Icon> iconCache = new Dictionary<string, Icon>(StringComparer.OrdinalIgnoreCase);
 
@@ -226,6 +260,9 @@ namespace ManzoloShell
             Wall2 = ParseColor(Json.S(cfg, "color2", null), Wall2);
             ScanCategory = Json.S(cfg, It ? "scanCategory_it" : "scanCategory", null) ?? Json.S(cfg, "scanCategory", L("On the drives", "Sui dischi"));
             foreach (object o in Json.A(cfg, "scan")) if (o is string) ScanDirs.Add((string)o);
+            object ci;
+            if (cfg.TryGetValue("categoryIcons", out ci) && ci is Dictionary<string, object>)
+                foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)ci) if (kv.Value is string) CategoryIcons[kv.Key] = (string)kv.Value;
             foreach (object o in Json.A(cfg, "items"))
             {
                 Dictionary<string, object> d = o as Dictionary<string, object>;
@@ -236,6 +273,7 @@ namespace ManzoloShell
                 it.Path = Json.S(d, "path", "");
                 it.Args = Json.S(d, "args", "");
                 it.WinKey = Json.S(d, "winKey", null);
+                it.IconName = Json.S(d, "icon", null);
                 it.Desktop = Json.B(d, "desktop", false);
                 Configured.Add(it);
             }
@@ -329,7 +367,7 @@ namespace ManzoloShell
                     {
                         if (!Directory.Exists(dir)) continue;
                         foreach (string f in Directory.GetFiles(dir))
-                            if (IsProgram(f)) found[System.IO.Path.GetFileNameWithoutExtension(f)] = f;
+                            if (IsProgram(f)) found[Unique(found, System.IO.Path.GetFileNameWithoutExtension(f), root)] = f;
                         foreach (string sub in Directory.GetDirectories(dir))
                         {
                             string name = System.IO.Path.GetFileName(sub), main = null; int n = 0;
@@ -340,7 +378,7 @@ namespace ManzoloShell
                                 if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(f), name, StringComparison.OrdinalIgnoreCase)) { main = f; n = 1; break; }
                                 main = f;
                             }
-                            if (main != null && n == 1) found[name] = main;
+                            if (main != null && n == 1) found[Unique(found, name, root)] = main;
                         }
                     }
                     catch (Exception e) { Log("scan " + dir + ": " + e.Message); }
@@ -354,6 +392,11 @@ namespace ManzoloShell
                 res.Add(it);
             }
             return res;
+        }
+        /// <summary>The same tool name on two drives: the second one says which drive it is on.</summary>
+        private static string Unique(SortedDictionary<string, string> found, string name, string root)
+        {
+            return found.ContainsKey(name) ? name + " (" + root.TrimEnd('\\') + ")" : name;
         }
         private static bool IsProgram(string f)
         {
@@ -390,7 +433,7 @@ namespace ManzoloShell
                 psi.UseShellExecute = true;
                 if (System.IO.Path.IsPathRooted(file)) psi.WorkingDirectory = System.IO.Path.GetDirectoryName(file);
                 Process.Start(psi);
-                Log("start " + file + " " + args);
+                Log("start " + file);   // never the arguments: a Run line can carry a password or a recovery key
             }
             catch (Exception e)
             {
