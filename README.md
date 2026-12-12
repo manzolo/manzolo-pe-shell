@@ -126,6 +126,7 @@ Things worth knowing before changing it:
 
 ## Licence and credits
 
-[MIT](LICENSE). Windows and Windows PE are Microsoft's: this project is not affiliated with or
-endorsed by Microsoft and ships no Microsoft files. Written with Claude (code) and Codex (review,
+[MIT](LICENSE), code and icon set (original drawings). Windows and Windows PE are Microsoft's and
+stay under Microsoft's terms: this project is not affiliated with or endorsed by Microsoft and ships
+no Microsoft files. Microsoft and Windows are trademarks of the Microsoft group of companies. Written with Claude (code) and Codex (review,
 icons).
