@@ -398,6 +398,13 @@ namespace ManzoloShell
         {
             return found.ContainsKey(name) ? name + " (" + root.TrimEnd('\\') + ")" : name;
         }
+        /// <summary>What a list of items is made of, to tell if a new look at the drives changed anything.</summary>
+        public static string Signature(List<Item> items)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (Item it in items) sb.Append(it.Category).Append('|').Append(it.Name).Append('|').Append(it.Resolved).Append('\n');
+            return sb.ToString();
+        }
         private static bool IsProgram(string f)
         {
             string e = System.IO.Path.GetExtension(f).ToLowerInvariant();
@@ -407,7 +414,7 @@ namespace ManzoloShell
         public static Icon IconFor(string file)
         {
             Icon ic;
-            if (iconCache.TryGetValue(file, out ic)) return ic;
+            lock (iconCache) { if (iconCache.TryGetValue(file, out ic)) return ic; }
             try
             {
                 string src = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file : System.IO.Path.Combine(Environment.SystemDirectory, "cmd.exe");
@@ -415,7 +422,7 @@ namespace ManzoloShell
             }
             catch { ic = null; }
             if (ic == null) ic = SystemIcons.Application;
-            iconCache[file] = ic;
+            lock (iconCache) { iconCache[file] = ic; }   // the drives are looked at from a background thread too
             return ic;
         }
 

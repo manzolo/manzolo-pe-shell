@@ -52,7 +52,7 @@ namespace ManzoloShell
         public const int MenuWidth = 608, MenuHeight = 558, MenuHeader = 76, MenuFooter = 76;
         public const int CategoryWidth = 214, RowHeight = 48, IconSize = 24;
         public const int ScrollWidth = 6, ScrollMinThumb = 28;
-        public const int StartWidth = 104, StatusWidth = 300, ClockWidth = 104, TaskMaxWidth = 208;
+        public const int StartWidth = 54, StatusWidth = 300, ClockWidth = 104, TaskMaxWidth = 208;
         public const int DesktopCellWidth = 104, DesktopCellHeight = 96, DesktopIconSize = 32;
         public const int DesktopMargin = 20, PatternStep = 48;
         public const int RunWidth = 464, RunHeight = 230;
@@ -138,7 +138,7 @@ namespace ManzoloShell
     {
         private bool hot, pressed, active;
         public Color AccentColor = Theme.Mint;
-        public bool Underline, AlignLeft;
+        public bool Underline, AlignLeft, Ghost;   // Ghost: no shape until the mouse is over it
         public bool Active
         {
             get { return active; }
@@ -160,7 +160,7 @@ namespace ManzoloShell
             g.Clear(behind);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle r = new Rectangle(1, 1, Width - 3, Height - 3);
-            Theme.FillRound(g, r, Theme.Radius, pressed ? Theme.Pressed : hot ? Theme.Hot : active ? Theme.Selected : Theme.Surface);
+            if (!Ghost || pressed || hot || active) Theme.FillRound(g, r, Theme.Radius, pressed ? Theme.Pressed : hot ? Theme.Hot : active ? Theme.Selected : Theme.Surface);
             if (active || hot) Theme.StrokeRound(g, r, Theme.Radius, active ? AccentColor : Theme.Line);
             int iw = Image == null ? 0 : Image.Width;
             int tw = TextRenderer.MeasureText(Text, Font).Width;
@@ -570,9 +570,12 @@ namespace ManzoloShell
             StartPosition = FormStartPosition.Manual; BackColor = Theme.Bar;
             Rectangle s = Screen.PrimaryScreen.Bounds;
             Bounds = new Rectangle(s.Left, s.Bottom - Theme.BarHeight, s.Width, Theme.BarHeight);
-            start = new ShellButton(); start.Text = "Start"; start.AccessibleName = "Start";
-            start.Font = Theme.UiBold; start.TabStop = false; start.Image = Shell.NamedIcon("start", Theme.IconSize);
-            start.Bounds = new Rectangle(Theme.Gap, Theme.Gap, Theme.StartWidth, Theme.BarHeight - Theme.Gap * 2);
+            // The mark alone, larger, with no box around it until the mouse is over it: the way current desktops do.
+            start = new ShellButton(); start.Text = ""; start.AccessibleName = "Start"; start.Ghost = true;
+            start.TabStop = false; start.Image = Shell.NamedIcon("start", 32) ?? Shell.NamedIcon("start", Theme.IconSize);
+            if (start.Image == null) start.Text = "Start";
+            start.Bounds = new Rectangle(Theme.Gap, 5, Theme.StartWidth, Theme.BarHeight - 10);
+            tip.SetToolTip(start, "Start");
             start.Click += delegate { ToggleStart(); };
             Controls.Add(start);
             int statusWidth = Math.Min(Theme.StatusWidth, Math.Max(Theme.ClockWidth + 100, Width / 3));
@@ -604,9 +607,15 @@ namespace ManzoloShell
             int clockX = Width - Theme.ClockWidth;
             TextRenderer.DrawText(g, timeText, Theme.UiBold, new Rectangle(clockX, 7, Theme.ClockWidth - Theme.Gap, 23), Theme.Text, Theme.TextFlags | TextFormatFlags.HorizontalCenter);
             TextRenderer.DrawText(g, dateText, Theme.Small, new Rectangle(clockX, 30, Theme.ClockWidth - Theme.Gap, 19), Theme.Dim, Theme.TextFlags | TextFormatFlags.HorizontalCenter);
-            Image icon = Shell.NamedIcon("network", 16);
-            if (icon != null) g.DrawImageUnscaled(icon, statusBounds.Left + 6, (Height - 16) / 2);
-            Theme.TextLine(g, networkText, Theme.Small, new Rectangle(statusBounds.Left + 28, 0, clockX - statusBounds.Left - 44, Height), Theme.Dim);
+            // Network: a small plate right next to the clock, a dot that says at a glance if there is an address.
+            bool online = networkText.Length > 0 && char.IsDigit(networkText[0]);
+            int tw = TextRenderer.MeasureText(networkText, Theme.Small).Width;
+            int plateW = Math.Min(tw + 34, statusBounds.Width - Theme.ClockWidth - 20);
+            Rectangle plate = new Rectangle(clockX - Theme.Gap - 12 - plateW, 14, plateW, Height - 28);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Theme.FillRound(g, plate, plate.Height / 2, Theme.Surface);
+            using (SolidBrush dot = new SolidBrush(online ? Theme.Mint : Theme.Coral)) g.FillEllipse(dot, plate.X + 11, plate.Y + (plate.Height - 8) / 2, 8, 8);
+            Theme.TextLine(g, networkText, Theme.Small, new Rectangle(plate.X + 25, plate.Y, plate.Width - 30, plate.Height), online ? Theme.Text : Theme.Dim);
         }
         public void ToggleStart()
         {
@@ -793,14 +802,17 @@ namespace ManzoloShell
             Theme.WindowFrame(g, ClientRectangle);
         }
         /// <summary>Keep discovery on every open, and clamp to small PE displays.</summary>
+        /// <summary>Opens at once with what it already knows; the drives are looked at again in the background
+        /// (a slow stick or an ISO read through Ventoy must not hold the menu), and the list changes only if
+        /// something really changed.</summary>
         public void Open()
         {
-            Reload();
             Rectangle s = Screen.PrimaryScreen.Bounds;
             Size = new Size(Math.Min(Theme.MenuWidth, s.Width - Theme.Gap * 2), Math.Min(Theme.MenuHeight, s.Height - Theme.BarHeight - Theme.Gap * 2));
             LayoutParts(); Theme.RoundWindow(this);
             Location = new Point(s.Left + Theme.Gap, s.Bottom - Theme.BarHeight - Height - Theme.Gap);
             Show(); Activate(); cats.Focus();
+            RefreshInBackground();   // after Show: the answer comes back through this window
         }
         private void LayoutParts()
         {
@@ -811,10 +823,33 @@ namespace ManzoloShell
             int width = (Width - 32 - Theme.Gap * 3) / 4;
             for (int i = 0; i < actions.Count; i++) actions[i].Bounds = new Rectangle(16 + i * (width + Theme.Gap), Height - Theme.MenuFooter + 16, width, Theme.MenuFooter - 32);
         }
-        public void Reload()
+        private bool refreshing;
+        private string signature = "";
+        private void RefreshInBackground()
+        {
+            if (refreshing) return;
+            refreshing = true;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<Item> fresh = null; string sig = null;
+                try { fresh = Shell.CurrentItems(); sig = Shell.Signature(fresh); }
+                catch (Exception e) { Shell.Log("refresh: " + e.Message); }
+                try
+                {
+                    BeginInvoke((MethodInvoker)delegate
+                    {
+                        refreshing = false;
+                        if (fresh != null && sig != signature) Apply(fresh);
+                    });
+                }
+                catch { refreshing = false; }
+            });
+        }
+        public void Reload() { Apply(Shell.CurrentItems()); }
+        private void Apply(List<Item> fresh)
         {
             string keep = cats.SelectedEntry == null ? null : cats.SelectedEntry.Text;
-            items = Shell.CurrentItems(); desktop.SetItems(items);
+            items = fresh; signature = Shell.Signature(items); desktop.SetItems(items);
             cats.ClearEntries(); progs.ClearEntries(); categoryTitle = "";
             List<string> names = new List<string>();
             foreach (Item it in items)
