@@ -167,8 +167,8 @@ namespace ManzoloShell
 
     internal sealed class Item
     {
-        public string Name, Category, Path, Args, WinKey, IconName;
-        public bool Desktop;
+        public string Name, Category, Path, Args, WinKey, IconName, Hint;
+        public bool Desktop, Featured, NetworkHelp;
         public string Resolved;     // full path found on this machine, or null
         public Icon Icon;
 
@@ -187,7 +187,7 @@ namespace ManzoloShell
 
     internal static class Shell
     {
-        public static string Dir, Title = "Manzolo PE", Lang = "en";
+        public static string Dir, Title = "Manzolo PE", Lang = "en", Version, Subtitle;
         public static string RebootCmd = "wpeutil.exe reboot", ShutdownCmd = "wpeutil.exe shutdown";
         public static string ScanCategory;
         public static bool HideParentConsole;
@@ -252,6 +252,8 @@ namespace ManzoloShell
             if (cfg == null) { Defaults(); return; }
             Title = Json.S(cfg, "title", Title);
             Lang = Json.S(cfg, "language", Lang);
+            Version = Json.S(cfg, "version", null);
+            Subtitle = (It ? Json.S(cfg, "subtitle_it", null) : null) ?? Json.S(cfg, "subtitle", null);
             RebootCmd = Json.S(cfg, "reboot", RebootCmd);
             ShutdownCmd = Json.S(cfg, "shutdown", ShutdownCmd);
             HideParentConsole = Json.B(cfg, "hideParentConsole", false);
@@ -275,6 +277,9 @@ namespace ManzoloShell
                 it.WinKey = Json.S(d, "winKey", null);
                 it.IconName = Json.S(d, "icon", null);
                 it.Desktop = Json.B(d, "desktop", false);
+                it.Featured = Json.B(d, "featured", false);
+                it.NetworkHelp = Json.B(d, "networkHelp", false);
+                it.Hint = (It ? Json.S(d, "hint_it", null) : null) ?? Json.S(d, "hint", null);
                 Configured.Add(it);
             }
             Log("config: " + Configured.Count + " items, scan " + string.Join(";", ScanDirs.ToArray()));

@@ -2,7 +2,7 @@
 
 A small Windows-like shell for **Windows PE**: a desktop with icons, a taskbar with the open windows
 and a clock, a Start menu by category. WinPE has no Explorer: out of the box it gives you one
-command prompt. This is one 40 KB program that makes it usable with a mouse.
+command prompt. This is one 70 KB program that makes it usable with a mouse.
 
 ![The shell running in WinPE](docs/shell.png)
 
@@ -10,12 +10,20 @@ It was born for [Manzolo PE](https://github.com/manzolo/manzolo-pe) (a WinPE you
 with Microsoft's free ADK), but it does not depend on it: it runs in any WinPE that has the
 `WinPE-NetFX` component, and on a normal Windows too (handy to try it).
 
-- **Desktop**: gradient or wallpaper, the icons of the items you mark `"desktop": true`.
-- **Taskbar**: Start, one button per open window (click: bring to front, click again: minimise),
-  network address, clock. Maximised windows stop above it.
-- **Start menu**: your items by category, plus whatever it finds in a folder you choose on *every*
-  drive (drop a portable tool on the USB stick and it shows up, no rebuild), Run, Reboot, Shut down.
-- **Keyboard**: `Win` opens Start, `Win+R` the Run box, `Win+<letter>` the item that asked for it.
+- **Desktop**: gradient or wallpaper; the items you mark `"desktop": true` in rows from the top
+  left, each on its plate with the name on an opaque label; a card with the title and the version.
+- **Taskbar**: Start, one button per open window with its title and its state in words (active,
+  open, minimised; click: bring to front, click again: minimise), the whole title in a box on
+  hover, `+N` for the windows that do not fit; the network (a click opens a panel: kind of
+  connection, the address with a Copy button, the way out when there is none); the clock; a strip
+  in the corner that shows the desktop and puts back what it minimised. Maximised windows stop
+  above the bar.
+- **Start menu**: a **search over every tool** (open Start and type; `Enter` starts the first
+  result), your items by category, one `featured` item on top of its category, plus whatever it
+  finds in a folder you choose on *every* drive (drop a portable tool on the USB stick and it shows
+  up, no rebuild), Run, Reboot, Shut down.
+- **Keyboard**: `Win` opens Start, `Win+R` the Run box, `Win+<letter>` the item that asked for it;
+  in Start `Ctrl+F` goes to the search, arrows and `Tab` move, `Esc` empties the search, then closes.
 - **Configuration**: one `shell.json` next to the exe. English and Italian built in.
 
 ## Use it in your WinPE
@@ -46,8 +54,9 @@ Dism /Image:mount /Add-Package /PackagePath:"%WinPERoot%\amd64\WinPE_OCs\WinPE-N
 | Key | Meaning |
 |---|---|
 | `title` | Name shown on the desktop and in the Start menu |
+| `version`, `subtitle` | The second line of the desktop card and of the Start header (`subtitle_it` for Italian) |
 | `language` | `en` or `it`: picks `name_it` / `category_it` where an item has them |
-| `items` | The programs: `name`, `category`, `path`, and optionally `args`, `desktop`, `winKey`, `icon` |
+| `items` | The programs: `name`, `category`, `path`, and optionally `args`, `desktop`, `winKey`, `icon`; `featured` (first and taller in its category, with `hint` as second line; Start opens on that category), `networkHelp` (the item the network panel offers) |
 | `scan` | Folders looked for on every drive each time Start opens |
 | `scanCategory` | The category for what `scan` finds |
 | `categoryIcons` | Category name → icon name (a file of `icons\`, without size and extension) |
@@ -101,7 +110,7 @@ git tag v0.1 && git push origin v0.1
 | File | What is inside |
 |---|---|
 | `src/Core.cs` | Win32 calls, a small JSON reader, configuration, finding the items, starting programs |
-| `src/Ui.cs` | `Theme` (colours, radii, fonts), the painted controls, `DesktopForm`, `TaskbarForm`, `StartForm`, `RunForm`, `Main` |
+| `src/Ui.cs` | `Theme` (colours, radii, fonts), the painted controls, `DesktopForm`, `TaskbarForm`, `NetForm`, `StartForm`, `RunForm`, `Main` |
 | `docs/DESIGN.md` | The look: the decisions and where each lives in `Theme` |
 | `docs/REVIEW.md` | The first code review, with what is still to do |
 | `icons/svg`, `icons/png` | The icon set (original, same licence) and `icons/render.sh` to redo the PNGs |
@@ -115,8 +124,11 @@ Things worth knowing before changing it:
   still see which window was in front, and minimise it if it was that one.
 - **The desktop pins itself to the bottom** of the window order (`WM_WINDOWPOSCHANGING`).
 - **Work area and minimised windows**: with no Explorer, nobody tells Windows that the bar takes
-  space (`SPI_SETWORKAREA`) or that minimised windows should disappear instead of becoming stubs at
-  the bottom of the screen (`ARW_HIDE`). The shell sets both and restores the work area on exit.
+  space (`SPI_SETWORKAREA`): the shell does, and restores it on exit. A minimised window stays on
+  the screen as a stub with three buttons; the metric that should hide them (`ARW_HIDE`) is set but
+  WinPE does not honour it, so the bar moves each stub off the screen (`SetWindowPlacement`, and
+  `SetWindowPos` for a console, which ignores the first).
+- **Tooltips of a window that never takes the focus** need `ShowAlways`.
 - **No composition in WinPE**: no blur, no per-pixel transparency. Everything is painted with GDI+,
   rounded shapes clear their corners with the colour behind, the wallpaper is cached in one bitmap
   (scaled to fill, cut where it overflows, never stretched).
