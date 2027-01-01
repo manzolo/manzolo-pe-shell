@@ -12,6 +12,12 @@ with Microsoft's free ADK), but it does not depend on it: it runs in any WinPE t
 
 - **Desktop**: gradient or wallpaper; the items you mark `"desktop": true` in rows from the top
   left, each on its plate with the name on an opaque label; a card with the title and the version.
+  An icon can be dragged where you want it (for the session: in WinPE nothing outlives a reboot).
+  The right button on an icon opens it or puts it back in its place; on the desktop it tidies the
+  icons, opens Run, and changes the **screen resolution**: the sizes Windows offers there (with the
+  basic display driver of WinPE they are what the firmware gives, sometimes one only), and after a
+  change a question that goes back by itself in 12 seconds if nobody answers, in case the screen
+  shows nothing at the new size. The desktop and the bar follow a change made by another program too.
 - **Taskbar**: Start, one button per open window with its title and its state in words (active,
   open, minimised; click: bring to front, click again: minimise), the whole title in a box on
   hover, `+N` for the windows that do not fit; the network (a click opens a panel: kind of

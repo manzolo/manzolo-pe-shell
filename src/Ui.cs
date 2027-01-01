@@ -527,23 +527,196 @@ namespace ManzoloShell
         }
     }
 
+    /// <summary>The screen: how large it is now, which sizes it can take, and how to change it. WinPE has
+    /// no Settings: with the basic display driver the list is what the firmware offers, sometimes one size only.</summary>
+    internal static class Display
+    {
+        internal sealed class Mode
+        {
+            public int Width, Height, Bits, Hz;
+            public string Text { get { return Width + " \u00D7 " + Height; } }
+            public bool Same(Mode m) { return m != null && m.Width == Width && m.Height == Height; }
+        }
+        private static Native.DEVMODE Empty()
+        {
+            Native.DEVMODE dm = new Native.DEVMODE(); dm.dmSize = (short)Marshal.SizeOf(typeof(Native.DEVMODE)); return dm;
+        }
+        private static Mode From(Native.DEVMODE dm)
+        {
+            Mode m = new Mode(); m.Width = dm.dmPelsWidth; m.Height = dm.dmPelsHeight; m.Bits = dm.dmBitsPerPel; m.Hz = dm.dmDisplayFrequency; return m;
+        }
+        /// <summary>Asked to Windows each time: the Screen class of .NET remembers the size it saw first.</summary>
+        public static Rectangle Bounds()
+        {
+            int w = Native.GetSystemMetrics(0), h = Native.GetSystemMetrics(1);
+            return w > 0 && h > 0 ? new Rectangle(0, 0, w, h) : Screen.PrimaryScreen.Bounds;
+        }
+        public static Mode Current()
+        {
+            Native.DEVMODE dm = Empty();
+            if (Native.EnumDisplaySettings(null, Native.ENUM_CURRENT_SETTINGS, ref dm)) return From(dm);
+            Rectangle r = Bounds(); Mode m = new Mode(); m.Width = r.Width; m.Height = r.Height; m.Bits = 32; return m;
+        }
+        /// <summary>Each size once, the largest first: at the colours of now, at its highest frequency;
+        /// nothing under 800 x 600, where the Start menu does not fit.</summary>
+        public static List<Mode> Modes()
+        {
+            Mode now = Current(); List<Mode> list = new List<Mode>();
+            for (int i = 0; i < 4096; i++)
+            {
+                Native.DEVMODE dm = Empty();
+                if (!Native.EnumDisplaySettings(null, i, ref dm)) break;
+                Mode m = From(dm);
+                if (m.Bits != now.Bits || m.Width < 800 || m.Height < 600) continue;
+                Mode have = null; foreach (Mode o in list) if (o.Same(m)) have = o;
+                if (have == null) list.Add(m); else if (m.Hz > have.Hz) have.Hz = m.Hz;
+            }
+            bool found = false; foreach (Mode o in list) if (o.Same(now)) found = true;
+            if (!found) list.Add(now);
+            list.Sort(delegate(Mode a, Mode b) { return a.Width != b.Width ? b.Width.CompareTo(a.Width) : b.Height.CompareTo(a.Height); });
+            return list;
+        }
+        /// <summary>For this session only: nothing is written in the registry. False if Windows refused.</summary>
+        public static bool Set(Mode m)
+        {
+            Native.DEVMODE dm = Empty();
+            dm.dmPelsWidth = m.Width; dm.dmPelsHeight = m.Height; dm.dmBitsPerPel = m.Bits; dm.dmDisplayFrequency = m.Hz;
+            dm.dmFields = Native.DM_PELSWIDTH | Native.DM_PELSHEIGHT | Native.DM_BITSPERPEL | (m.Hz > 1 ? Native.DM_DISPLAYFREQUENCY : 0);
+            int r = Native.ChangeDisplaySettings(ref dm, 0);
+            Shell.Log("screen: asked " + m.Width + "x" + m.Height + (m.Hz > 1 ? "@" + m.Hz : "") + ", answer " + r);
+            return r == 0;
+        }
+    }
+
+    /// <summary>After a change of resolution: keep it, or go back. With no answer it goes back by itself,
+    /// because the answer may be missing for a good reason: a screen that shows nothing at the new size.</summary>
+    internal sealed class KeepForm : Form
+    {
+        private readonly Display.Mode before;
+        private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+        private int left = 12;
+        private bool decided;
+        public KeepForm(Display.Mode before)
+        {
+            this.before = before;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Text = Shell.L("Keep this resolution?", "Tenere questa risoluzione?"); FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
+            ClientSize = new Size(Theme.RunWidth, 190); Font = Theme.Ui; BackColor = Theme.MenuBack;
+            Rectangle s = Display.Bounds();
+            Location = new Point(s.Left + (s.Width - Width) / 2, s.Top + (s.Height - Theme.BarHeight - Height) / 2);
+            ShellButton keep = new ShellButton(); keep.Text = Shell.L("Keep", "Tieni"); keep.Active = true;
+            keep.Bounds = new Rectangle(Width - 276, 134, 108, 36); keep.TabIndex = 0;
+            ShellButton back = new ShellButton(); back.Text = Shell.L("Go back", "Torna indietro");
+            back.Bounds = new Rectangle(Width - 160, 134, 140, 36); back.TabIndex = 1;
+            keep.Click += delegate { decided = true; Close(); };
+            back.Click += delegate { Close(); };
+            CancelButton = back;
+            Controls.Add(keep); Controls.Add(back);
+            Theme.RoundWindow(this);
+            timer.Interval = 1000;
+            timer.Tick += delegate { left--; if (left <= 0) Close(); else Invalidate(); };
+            Shown += delegate { Activate(); back.Focus(); timer.Start(); };
+        }
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            timer.Stop();
+            if (!decided) Display.Set(before);
+            base.OnFormClosed(e);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            Theme.TextLine(g, Text, Theme.Heading, new Rectangle(20, 18, Width - 40, 40), Theme.Text);
+            Theme.TextLine(g, Display.Current().Text, Theme.Ui, new Rectangle(20, 62, Width - 40, 26), Theme.Text);
+            Theme.TextLine(g, Shell.L("With no answer, back to ", "Senza risposta si torna a ") + before.Text + Shell.L(" in ", " fra ") + left + Shell.L(" seconds.", " secondi."),
+                           Theme.Ui, new Rectangle(20, 90, Width - 40, 26), Theme.Dim);
+            Theme.WindowFrame(g, ClientRectangle);
+        }
+        protected override void Dispose(bool disposing) { if (disposing) timer.Dispose(); base.Dispose(disposing); }
+    }
+
     /// <summary>Always the bottom window. Shortcuts in rows from the top left, each on its plate with the
-    /// name on an opaque label; the card with the name and the version at the top right.</summary>
+    /// name on an opaque label, and each can be dragged elsewhere; the card with the name and the version at
+    /// the top right. The right button: on an icon, open it or put it back; on the desktop, tidy the icons,
+    /// change the resolution, Run.</summary>
     internal sealed class DesktopForm : Form
     {
         private sealed class Cell { public Rectangle R, Tile, Label; public Item It; public Image Image; }
         private readonly List<Cell> cells = new List<Cell>();
         private Cell selected, hot;
+        // Where the person put an icon, by item: for this session (in WinPE nothing outlives a reboot).
+        private readonly Dictionary<string, Point> moved = new Dictionary<string, Point>();
+        private Cell dragCell, menuCell;
+        private Point dragFrom, dragOrigin, menuAt;
+        private bool dragging;
+        private readonly PopupList menu = new PopupList();
         private Image wallpaper;
         private Bitmap background;
         private const TextFormatFlags LabelFlags = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.TextBoxControl;
         public DesktopForm()
         {
             Text = Shell.Title + " desktop"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual; Bounds = Screen.PrimaryScreen.Bounds;
+            StartPosition = FormStartPosition.Manual; Bounds = Display.Bounds();
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             try { string w = Shell.Resolve(Shell.Wallpaper); if (w != null) wallpaper = Image.FromFile(w); }
             catch (Exception e) { Shell.Log("wallpaper: " + e.Message); }
+            menu.List.ItemActivated += delegate
+            {
+                MenuList.Entry en = menu.List.SelectedEntry; if (en == null) return;
+                // After this handler: it empties the list the click came from.
+                BeginInvoke((MethodInvoker)delegate { MenuChosen(en.Tag); });
+            };
+        }
+        private static string Key(Cell c) { return c.It.Path + "|" + c.It.Name; }
+        private void AddEntry(string text, string sub, string icon, object tag)
+        {
+            MenuList.Entry en = new MenuList.Entry(); en.Text = text; en.Sub = sub; en.Tag = tag;
+            if (icon != null) en.Image = Shell.NamedIcon(icon, Theme.IconSize);
+            menu.List.Entries.Add(en);
+        }
+        private void OpenMenu(Point at, Cell on)
+        {
+            menuCell = on; menuAt = PointToScreen(at);
+            menu.List.ClearEntries();
+            if (on != null)
+            {
+                AddEntry(Shell.L("Open", "Apri"), null, "run", "open");
+                if (moved.ContainsKey(Key(on))) AddEntry(Shell.L("Put back in its place", "Rimetti al suo posto"), null, "refresh", "back");
+            }
+            else
+            {
+                AddEntry(Shell.L("Tidy the icons", "Riordina le icone"), null, "refresh", "tidy");
+                AddEntry(Shell.L("Screen resolution", "Risoluzione dello schermo"), Display.Current().Text, "system", "modes");
+                AddEntry(Shell.L("Run...", "Esegui..."), "Win+R", "run", "run");
+            }
+            menu.List.UpdateEntries(); menu.OpenAtPoint(menuAt, on != null ? 280 : 360);
+        }
+        private void OpenModes()
+        {
+            Display.Mode now = Display.Current(); List<Display.Mode> modes = Display.Modes();
+            menu.List.ClearEntries();
+            if (modes.Count < 2) AddEntry(Shell.L("Only this one here: ", "Qui c'\u00E8 solo questa: ") + now.Text, null, "info", "none");
+            else foreach (Display.Mode m in modes)
+                AddEntry(m.Text, m.Same(now) ? Shell.L("now", "attuale") : null, m.Same(now) ? "system" : null, m);
+            menu.List.UpdateEntries(); menu.OpenAtPoint(menuAt, 300);
+        }
+        private void MenuChosen(object tag)
+        {
+            string what = tag as string; Display.Mode mode = tag as Display.Mode;
+            if (what == "modes") { OpenModes(); return; }
+            menu.Hide();
+            if (mode != null)
+            {
+                Display.Mode before = Display.Current();
+                if (mode.Same(before)) return;
+                if (Display.Set(mode)) new KeepForm(before).Show();
+                else MessageBox.Show(Shell.L("Windows did not accept ", "Windows non ha accettato ") + mode.Text + ".", Shell.Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else if (what == "open" && menuCell != null) Shell.Launch(menuCell.It);
+            else if (what == "back" && menuCell != null) { moved.Remove(Key(menuCell)); LayoutCells(); Invalidate(); }
+            else if (what == "tidy") { moved.Clear(); LayoutCells(); Invalidate(); }
+            else if (what == "run") RunForm.Open();
         }
         protected override CreateParams CreateParams
         {
@@ -558,11 +731,13 @@ namespace ManzoloShell
                 Marshal.StructureToPtr(wp, m.LParam, false);
             }
             base.WndProc(ref m);
+            // The resolution changed, from here or from a program: the desktop and the bar follow.
+            if (m.Msg == Native.WM_DISPLAYCHANGE && IsHandleCreated) BeginInvoke((MethodInvoker)delegate { Program.ScreenChanged(); });
         }
         private void ClearCells()
         {
             foreach (Cell c in cells) if (c.Image != null) c.Image.Dispose();
-            cells.Clear(); selected = null; hot = null;
+            cells.Clear(); selected = null; hot = null; dragCell = null; menuCell = null; dragging = false;
         }
         public void SetItems(List<Item> items)
         {
@@ -584,13 +759,26 @@ namespace ManzoloShell
                 // The first row stops before the card; the others use the whole width.
                 int limit = y < Card.Bottom ? Card.Left - Theme.DesktopMargin : Width - Theme.DesktopMargin;
                 if (x + Theme.DesktopCellWidth > limit && x > Theme.DesktopMargin) { x = Theme.DesktopMargin; y += Theme.DesktopCellHeight + Theme.Gap; }
-                c.R = new Rectangle(x, y, Theme.DesktopCellWidth, Theme.DesktopCellHeight);
-                c.Tile = new Rectangle(x + (Theme.DesktopCellWidth - Theme.DesktopTile) / 2, y + 4, Theme.DesktopTile, Theme.DesktopTile);
-                Size t = TextRenderer.MeasureText(c.It.Name, Theme.Mid, new Size(Theme.DesktopCellWidth - 14, 0), LabelFlags);
-                int th = Math.Min(t.Height, lineH * 3), tw = Math.Min(Theme.DesktopCellWidth - 14, t.Width);
-                c.Label = new Rectangle(x + (Theme.DesktopCellWidth - tw - 12) / 2, c.Tile.Bottom + 6, tw + 12, th + 6);
+                // Its place in the rows stays its own: an icon dragged away leaves it free to come back to.
+                Point at;
+                if (moved.TryGetValue(Key(c), out at)) Place(c, Inside(at), lineH); else Place(c, new Point(x, y), lineH);
                 x += Theme.DesktopCellWidth;
             }
+        }
+        /// <summary>On the screen and above the bar, whatever the resolution became.</summary>
+        private Point Inside(Point p)
+        {
+            return new Point(Math.Max(0, Math.Min(p.X, Width - Theme.DesktopCellWidth)),
+                             Math.Max(0, Math.Min(p.Y, Height - Theme.BarHeight - Theme.DesktopCellHeight)));
+        }
+        private void Place(Cell c, Point p, int lineH)
+        {
+            int x = p.X, y = p.Y;
+            c.R = new Rectangle(x, y, Theme.DesktopCellWidth, Theme.DesktopCellHeight);
+            c.Tile = new Rectangle(x + (Theme.DesktopCellWidth - Theme.DesktopTile) / 2, y + 4, Theme.DesktopTile, Theme.DesktopTile);
+            Size t = TextRenderer.MeasureText(c.It.Name, Theme.Mid, new Size(Theme.DesktopCellWidth - 14, 0), LabelFlags);
+            int th = Math.Min(t.Height, lineH * 3), tw = Math.Min(Theme.DesktopCellWidth - 14, t.Width);
+            c.Label = new Rectangle(x + (Theme.DesktopCellWidth - tw - 12) / 2, c.Tile.Bottom + 6, tw + 12, th + 6);
         }
         protected override void OnSizeChanged(EventArgs e)
         {
@@ -639,9 +827,13 @@ namespace ManzoloShell
             CacheBackground(); Graphics g = e.Graphics;
             if (background != null) g.DrawImageUnscaled(background, 0, 0);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            foreach (Cell c in cells)
+            foreach (Cell c in cells) if (c != dragCell) PaintCell(g, c, e.ClipRectangle);
+            if (dragCell != null) PaintCell(g, dragCell, e.ClipRectangle);   // over the others while it moves
+        }
+        private void PaintCell(Graphics g, Cell c, Rectangle clip)
+        {
             {
-                if (!e.ClipRectangle.IntersectsWith(c.R)) continue;
+                if (!clip.IntersectsWith(Around(c))) return;
                 Theme.FillRound(g, c.Tile, Theme.WindowRadius, c == hot ? Theme.Hot : Theme.Ink);
                 if (c == selected) Theme.StrokeRound(g, new Rectangle(c.Tile.X + 1, c.Tile.Y + 1, c.Tile.Width - 3, c.Tile.Height - 3), Theme.WindowRadius - 1, Theme.Mint, 2f);
                 if (c.Image != null) g.DrawImageUnscaled(c.Image, c.Tile.X + (c.Tile.Width - Theme.DesktopIconSize) / 2, c.Tile.Y + (c.Tile.Height - Theme.DesktopIconSize) / 2);
@@ -654,22 +846,60 @@ namespace ManzoloShell
             if (e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
             base.OnFormClosing(e);
         }
-        private Cell Hit(Point p) { foreach (Cell c in cells) if (c.Tile.Contains(p) || c.Label.Contains(p)) return c; return null; }
+        private Cell Hit(Point p)
+        {
+            // from the last: the one drawn on top is the one the mouse takes
+            for (int i = cells.Count - 1; i >= 0; i--) if (cells[i].Tile.Contains(p) || cells[i].Label.Contains(p)) return cells[i];
+            return null;
+        }
+        /// <summary>What a cell paints: its label may be taller than the cell.</summary>
+        private static Rectangle Around(Cell c) { Rectangle r = Rectangle.Union(c.R, c.Label); r.Inflate(4, 4); return r; }
         protected override void OnMouseMove(MouseEventArgs e)
         {
+            if (dragCell != null && (e.Button & MouseButtons.Left) != 0)
+            {
+                int dx = e.X - dragFrom.X, dy = e.Y - dragFrom.Y;
+                if (!dragging && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4)) dragging = true;
+                if (dragging)
+                {
+                    Rectangle old = Around(dragCell);
+                    Place(dragCell, Inside(new Point(dragOrigin.X + dx, dragOrigin.Y + dy)), TextRenderer.MeasureText("Ag", Theme.Mid).Height);
+                    Invalidate(old); Invalidate(Around(dragCell));
+                }
+                base.OnMouseMove(e); return;
+            }
             Cell next = Hit(e.Location);
             if (hot != next) { Cell old = hot; hot = next; if (old != null) Invalidate(old.R); if (hot != null) Invalidate(hot.R); }
             base.OnMouseMove(e);
         }
         protected override void OnMouseLeave(EventArgs e) { if (hot != null) { Invalidate(hot.R); hot = null; } base.OnMouseLeave(e); }
-        protected override void OnMouseDown(MouseEventArgs e) { selected = Hit(e.Location); Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            selected = Hit(e.Location); dragging = false;
+            dragCell = e.Button == MouseButtons.Left ? selected : null;
+            if (dragCell != null) { dragFrom = e.Location; dragOrigin = dragCell.R.Location; }
+            Invalidate(); base.OnMouseDown(e);
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (dragging && dragCell != null) moved[Key(dragCell)] = dragCell.R.Location;
+            dragCell = null; dragging = false; Invalidate();
+            if (e.Button == MouseButtons.Right) OpenMenu(e.Location, Hit(e.Location));
+            base.OnMouseUp(e);
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            // dropped by something else (a window came up): it stays where it is, not remembered
+            if (dragCell != null) { dragCell = null; dragging = false; LayoutCells(); Invalidate(); }
+            base.OnMouseCaptureChanged(e);
+        }
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             Cell c = Hit(e.Location); if (c != null) Shell.Launch(c.It); base.OnMouseDoubleClick(e);
         }
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { ClearCells(); if (background != null) background.Dispose(); if (wallpaper != null) wallpaper.Dispose(); }
+            if (disposing) { ClearCells(); menu.Dispose(); if (background != null) background.Dispose(); if (wallpaper != null) wallpaper.Dispose(); }
             base.Dispose(disposing);
         }
     }
@@ -691,13 +921,26 @@ namespace ManzoloShell
         {
             get { CreateParams cp = base.CreateParams; cp.ExStyle |= Native.WS_EX_TOOLWINDOW; return cp; }
         }
-        public void OpenAt(int right, int bottom)
+        private void Fit(int width)
         {
             int rows = Math.Min(10, Math.Max(1, List.Entries.Count));
-            Size = new Size(340, rows * Theme.Row + 16);
+            Size = new Size(width, rows * Theme.Row + 16);
             List.Bounds = new Rectangle(8, 8, Width - 16, Height - 16);
             Theme.RoundWindow(this);
+        }
+        public void OpenAt(int right, int bottom)
+        {
+            Fit(340);
             Location = new Point(Math.Max(Theme.Gap, right - Width), bottom - Height);
+            Show(); Activate(); List.Focus();
+        }
+        /// <summary>As a menu of the right button: its corner where the mouse is, the whole of it on the screen.</summary>
+        public void OpenAtPoint(Point p, int width)
+        {
+            Fit(width);
+            Rectangle s = Display.Bounds();
+            Location = new Point(Math.Max(Theme.Gap, Math.Min(p.X, s.Right - Width - Theme.Gap)),
+                                 Math.Max(Theme.Gap, Math.Min(p.Y, s.Bottom - Theme.BarHeight - Height - Theme.Gap)));
             Show(); Activate(); List.Focus();
         }
         protected override void OnPaint(PaintEventArgs e) { Theme.WindowFrame(e.Graphics, ClientRectangle); }
@@ -739,7 +982,7 @@ namespace ManzoloShell
             helpItem = helper; copy.Text = Shell.L("Copy", "Copia");
             help.Visible = helper != null; if (helper != null) help.Text = helper.Name;
             Update(n);
-            Rectangle s = Screen.PrimaryScreen.Bounds;
+            Rectangle s = Display.Bounds();
             Location = new Point(s.Right - Width - 22, s.Bottom - Theme.BarHeight - Height - 12);
             Show(); Activate();
         }
@@ -810,12 +1053,26 @@ namespace ManzoloShell
             if (GetWindowRect(h, out r) && r.Left > -30000) SetWindowPos(h, IntPtr.Zero, -32000, -32000, 0, 0, 0x0015);   // NOSIZE | NOZORDER | NOACTIVATE
         }
 
+        /// <summary>At the bottom of the screen as it is now: at the start, and when the resolution changes.</summary>
+        public void Relayout()
+        {
+            Rectangle s = Display.Bounds();
+            Bounds = new Rectangle(s.Left, s.Bottom - Theme.BarHeight, s.Width, Theme.BarHeight);
+            peekRect = new Rectangle(Width - Theme.PeekWidth, 0, Theme.PeekWidth, Height);
+            clockRect = new Rectangle(peekRect.Left - Theme.ClockWidth, 0, Theme.ClockWidth, Height);
+            netRect = new Rectangle(clockRect.Left - 10 - Theme.NetWidth, Theme.Gap, Theme.NetWidth, Height - Theme.Gap * 2);
+            windows.Size = new Size(Math.Max(1, netRect.Left - windows.Left - 12), Theme.BarHeight - Theme.Gap * 2);
+            if (more.Visible) more.Hide();
+            if (netPanel != null && netPanel.Visible) netPanel.Hide();
+            Invalidate(true);
+        }
+
         public TaskbarForm()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             Text = Shell.Title + " taskbar"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual; BackColor = Theme.Bar;
-            Rectangle s = Screen.PrimaryScreen.Bounds;
+            Rectangle s = Display.Bounds();
             Bounds = new Rectangle(s.Left, s.Bottom - Theme.BarHeight, s.Width, Theme.BarHeight);
             start = new ShellButton(); start.Text = ""; start.AccessibleName = "Start"; start.Ghost = true;
             start.TabStop = false; start.Image = Shell.NamedIcon("start", 32) ?? Shell.NamedIcon("start", Theme.IconSize);
@@ -823,12 +1080,9 @@ namespace ManzoloShell
             start.Bounds = new Rectangle(Theme.Gap, Theme.Gap, Theme.StartWidth, Theme.BarHeight - Theme.Gap * 2);
             start.Click += delegate { ToggleStart(); };
             Controls.Add(start);
-            peekRect = new Rectangle(Width - Theme.PeekWidth, 0, Theme.PeekWidth, Height);
-            clockRect = new Rectangle(peekRect.Left - Theme.ClockWidth, 0, Theme.ClockWidth, Height);
-            netRect = new Rectangle(clockRect.Left - 10 - Theme.NetWidth, Theme.Gap, Theme.NetWidth, Height - Theme.Gap * 2);
             windows.BackColor = Theme.Bar;
             windows.Location = new Point(start.Right + 22, Theme.Gap);
-            windows.Size = new Size(Math.Max(1, netRect.Left - windows.Left - 12), Theme.BarHeight - Theme.Gap * 2);
+            Relayout();
             Controls.Add(windows);
             // The whole title, and what a click does: a plain opaque box, no thumbnail.
             tip.OwnerDraw = true; tip.ShowAlways = true; tip.InitialDelay = 450; tip.ReshowDelay = 150; tip.AutoPopDelay = 12000;
@@ -1229,7 +1483,7 @@ namespace ManzoloShell
         /// something really changed.</summary>
         public void Open()
         {
-            Rectangle s = Screen.PrimaryScreen.Bounds;
+            Rectangle s = Display.Bounds();
             Size = new Size(Math.Min(Theme.MenuWidth, s.Width - 32), Math.Min(Theme.MenuHeight, s.Height - Theme.BarHeight - 24));
             LayoutParts(); Theme.RoundWindow(this);
             Location = new Point(s.Left + 16, s.Bottom - Theme.BarHeight - Height - 12);
@@ -1385,7 +1639,7 @@ namespace ManzoloShell
             Text = Shell.L("Run", "Esegui"); FormBorderStyle = FormBorderStyle.None; MaximizeBox = false; MinimizeBox = false;
             ShowInTaskbar = false; TopMost = true; StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(Theme.RunWidth, Theme.RunHeight); Font = Theme.Ui; BackColor = Theme.MenuBack;
-            Rectangle s = Screen.PrimaryScreen.Bounds;
+            Rectangle s = Display.Bounds();
             Location = new Point(s.Left + Theme.Gap, s.Bottom - Theme.BarHeight - Height - Theme.Gap);
             inputFrame = new Rectangle(20, 112, ClientSize.Width - 40, 42);
             command.BorderStyle = BorderStyle.None; command.Font = Theme.Ui; command.BackColor = Theme.Input; command.ForeColor = Theme.Text;
@@ -1438,6 +1692,19 @@ namespace ManzoloShell
         private static bool winDown, winUsed;
         private static TaskbarForm bar;
         private static StartForm startMenu;
+        private static DesktopForm desk;
+
+        /// <summary>The screen has another size: the room left to the windows, the desktop and the bar follow.</summary>
+        internal static void ScreenChanged()
+        {
+            Rectangle scr = Display.Bounds();
+            Native.RECT area = new Native.RECT(); area.Right = scr.Width; area.Bottom = scr.Height - Theme.BarHeight;
+            Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref area, Native.SPIF_SENDCHANGE);
+            if (startMenu != null && startMenu.Visible) startMenu.Hide();
+            if (desk != null && !desk.IsDisposed) desk.Bounds = scr;
+            if (bar != null && !bar.IsDisposed) bar.Relayout();
+            Shell.Log("screen now " + scr.Width + "x" + scr.Height);
+        }
 
         [STAThread]
         private static int Main(string[] args)
@@ -1464,7 +1731,7 @@ namespace ManzoloShell
                     console = Native.GetConsoleWindow(); Native.FreeConsole();
                     if (console != IntPtr.Zero) Native.ShowWindow(console, Native.SW_HIDE);
                 }
-                Rectangle scr = Screen.PrimaryScreen.Bounds;
+                Rectangle scr = Display.Bounds();
                 Native.RECT old = new Native.RECT(); old.Right = scr.Width; old.Bottom = scr.Height;
                 Native.SystemParametersInfo(Native.SPI_GETWORKAREA, 0, ref old, 0);   // what to put back on exit
                 Native.RECT area = new Native.RECT(); area.Right = scr.Width; area.Bottom = scr.Height - Theme.BarHeight;
@@ -1480,7 +1747,7 @@ namespace ManzoloShell
                     mmChanged = Native.SystemParametersInfo(Native.SPI_SETMINIMIZEDMETRICS, (uint)mm.cbSize, ref mm, 0);
                 }
 
-                DesktopForm desk = new DesktopForm();
+                desk = new DesktopForm();
                 startMenu = new StartForm(desk);
                 bar = new TaskbarForm(); bar.StartMenu = startMenu; bar.HiddenConsole = console;
                 desk.Show(); bar.Show();
@@ -1498,6 +1765,9 @@ namespace ManzoloShell
                 {
                     // Whatever happened, leave the machine as it was: hook off, work area back, console visible.
                     if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
+                    // (the whole screen of now, if the resolution was changed meanwhile)
+                    Rectangle now = Display.Bounds();
+                    if (now.Width != scr.Width || now.Height != scr.Height) { old.Left = 0; old.Top = 0; old.Right = now.Width; old.Bottom = now.Height; }
                     Native.SystemParametersInfo(Native.SPI_SETWORKAREA, 0, ref old, Native.SPIF_SENDCHANGE);
                     if (mmChanged) Native.SystemParametersInfo(Native.SPI_SETMINIMIZEDMETRICS, (uint)oldMm.cbSize, ref oldMm, 0);
                     if (console != IntPtr.Zero) Native.ShowWindow(console, Native.SW_SHOW);
